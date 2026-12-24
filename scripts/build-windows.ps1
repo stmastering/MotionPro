@@ -55,9 +55,21 @@ try {
     }
 
     Write-Host "Building MotionPro desktop bundles for Windows x64..."
-    npm run tauri -- build --target $target
-    if ($LASTEXITCODE -ne 0) {
-        throw "Tauri release build failed."
+    $previousCargoTarget = $env:CARGO_BUILD_TARGET
+    try {
+        $env:CARGO_BUILD_TARGET = $target
+        npm run tauri -- build
+        if ($LASTEXITCODE -ne 0) {
+            throw "Tauri release build failed."
+        }
+    }
+    finally {
+        if ($null -eq $previousCargoTarget) {
+            Remove-Item Env:CARGO_BUILD_TARGET -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:CARGO_BUILD_TARGET = $previousCargoTarget
+        }
     }
 }
 finally {
