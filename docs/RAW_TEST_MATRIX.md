@@ -1,8 +1,8 @@
 # RAW validation matrix
 
-Use this matrix as the required coverage plan. Populate actual camera models
-and sample identifiers from files supplied by project contributors. Do not
-commit private or copyrighted source photos unless redistribution is allowed.
+Use this matrix as the required coverage plan. Start with the licensed corpus in
+[RAW fixture sources](RAW_FIXTURE_SOURCES.md). Do not commit private or copyrighted
+source photos unless redistribution is allowed.
 
 | Family | Container examples | CFA / sensor path | Minimum validation |
 |---|---|---|---|
