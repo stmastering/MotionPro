@@ -86,3 +86,18 @@ and measure quality/performance by camera family.
 - Record exact source revision, driver, GPU and settings for every result.
 - Do not commit copyrighted RAW fixtures or model weights without redistribution
   rights and required attribution.
+
+
+## Highlight handling: verified implementation details
+
+At the pinned RapidRAW revision `a5a2f30cb85815dbed7ac2ef217adee20056bd14`:
+
+- The mosaic RAW path has a highlight-reconstruction stage in `decode/develop.rs`, with CPU implementation in `decode/develop/cpu.rs` and GPU implementation in `shaders/develop.wgsl`.
+- The CPU fallback for demosaicing feeds its result through the same `finish_rgb` development stage, so the highlight reconstruction is not exclusive to the GPU demosaicer.
+- The linear RGB fallback uses a separate `recover_clipped_pixel` path for integer-origin RGB data. Floating-point RAW data skips that recovery.
+- A legacy `raw_highlight_compression` setting (default 2.5) is still passed from `image_loader.rs` into `develop_raw_image`, but the argument is named `_highlight_compression` and is unused.
+- The corresponding SettingsPanel slider is commented out. Its former range was 1–10, not 0–10.
+
+Therefore, the legacy setting must not be described as a working highlight control. Its intended semantics need to be decided before wiring it into the existing reconstruction; blindly adding a curve would change the rendering default and risk diverging CPU/GPU output. See [MotionPro issue #2](https://github.com/stmastering/MotionPro/issues/2).
+
+This is a source audit only. No image-quality claim is made until the ARW and RAF fixtures have been decoded through the full RAW path and compared without embedded-preview substitution.
