@@ -12,7 +12,6 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Upstream = Join-Path $RepoRoot "upstream/RapidRAW"
 $PackageJson = Join-Path $Upstream "package.json"
 $CargoManifest = Join-Path $Upstream "src-tauri/Cargo.toml"
-$BundleRoot = Join-Path $Upstream "src-tauri/target/release/bundle"
 
 foreach ($command in @("git", "node", "npm", "cargo", "rustup")) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
@@ -35,6 +34,7 @@ if ($nodeVersion -lt [version]"22.13.0") {
 }
 
 $target = "x86_64-pc-windows-msvc"
+$BundleRoot = Join-Path $Upstream "src-tauri/target/$target/release/bundle"
 $installedTargets = rustup target list --installed
 if ($installedTargets -notcontains $target) {
     Write-Host "Installing Rust target $target..."
