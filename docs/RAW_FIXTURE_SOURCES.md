@@ -84,9 +84,12 @@ runner from the MotionPro repository root:
 ```
 
 The runner invokes the existing `raw_processing::develop_raw_image` path in the
-pinned RapidRAW submodule, writes 8-bit PNG previews to `artifacts/raw-smoke/`,
-and prints output dimensions, finite-sample coverage, min/max/mean values, the
-number of channel samples above 1.0, and elapsed time. This is a CPU-fallback
-smoke run unless a GPU decode context has already been initialized by the app;
-it is intended to verify real-file decode and produce reviewable outputs, not to
-establish reference-image fidelity or GPU parity.
+pinned RapidRAW integration submodule, writes 8-bit PNG previews to
+`artifacts/raw-smoke/`, and prints output dimensions, finite-sample coverage,
+min/max/mean values, the number of channel samples above 1.0, and elapsed time.
+Because this headless command has no Tauri application handle, the current GPU
+context provider is unavailable and demosaicing takes the CPU fallback. This
+smoke run verifies real-file decode and produces reviewable outputs; it does not
+establish reference-image fidelity or GPU parity. GPU performance and parity
+must be measured from the running desktop application or a dedicated GPU-aware
+harness.
