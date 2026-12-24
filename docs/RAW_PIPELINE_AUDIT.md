@@ -1,8 +1,8 @@
 # RAW pipeline audit
 
-Audit baseline: RapidRAW submodule revision `2f000f91bd634c4483050b3753e064b8b97a4428`.
+Audit baseline: pinned RapidRAW submodule revision `e3b93572f621a9e4bfef1b87fe1d323732370721`.
 This is a source-code review, not a measured image-quality verdict. Re-run it
-when the upstream gitlink changes.
+when the submodule gitlink changes.
 
 ## Findings
 
@@ -70,13 +70,18 @@ and measure quality/performance by camera family.
 
 ## Priority work
 
-1. Add a locally supplied, legally redistributable RAW fixture corpus.
-2. Record camera make/model, CFA, bit depth, dimensions, black/white levels,
-   active area, white-balance metadata, decoder path and GPU adapter.
-3. Add deterministic CPU/GPU parity tests for shared stages.
-4. Add chart-based camera color tests and highlight/shadow stress cases.
-5. Benchmark full-resolution decode, demosaic, preview and export separately.
-6. Only then change algorithms, defaults or shader scheduling.
+1. Decode the pinned Sony ARW and Fujifilm RAF fixtures through the full RAW path;
+   retain the generated previews and machine-readable CPU smoke report.
+2. Review the real outputs for color casts, clipped highlights, black-level errors,
+   demosaic artifacts and orientation/crop problems.
+3. Capture GPU adapter, driver, image dimensions and render settings from the
+   running Windows application; the headless smoke path is CPU-only.
+4. Compare CPU and GPU output on the same fixtures and settings, then profile
+   full-resolution decode, demosaic, preview and export separately.
+5. Expand camera coverage to additional licensed Bayer and X-Trans files based
+   on actual decoder failures and user demand.
+6. Change algorithms or defaults only against reviewed reference crops and
+   recorded before/after results.
 
 ## Non-regression rules
 
@@ -90,7 +95,7 @@ and measure quality/performance by camera family.
 
 ## Highlight handling: verified implementation details
 
-At the pinned RapidRAW revision `a5a2f30cb85815dbed7ac2ef217adee20056bd14`:
+At the pinned RapidRAW revision `e3b93572f621a9e4bfef1b87fe1d323732370721`:
 
 - The mosaic RAW path has a highlight-reconstruction stage in `decode/develop.rs`, with CPU implementation in `decode/develop/cpu.rs` and GPU implementation in `shaders/develop.wgsl`.
 - The CPU fallback for demosaicing feeds its result through the same `finish_rgb` development stage, so the highlight reconstruction is not exclusive to the GPU demosaicer.
