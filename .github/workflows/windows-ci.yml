@@ -50,3 +50,15 @@ jobs:
       - name: Run Rust tests
         working-directory: upstream/RapidRAW/src-tauri
         run: cargo test --locked
+
+      - name: Build Windows x64 release
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 -SkipNpmInstall
+
+      - name: Upload Windows release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: motionpro-windows-x64-release
+          path: upstream/RapidRAW/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/
+          if-no-files-found: error
+          retention-days: 14
