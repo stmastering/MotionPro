@@ -1,0 +1,44 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro and upstream
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+          cache-dependency-path: upstream/RapidRAW/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install frontend dependencies
+        working-directory: upstream/RapidRAW
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: upstream/RapidRAW
+        run: npm run typecheck
+
+      - name: Build frontend
+        working-directory: upstream/RapidRAW
+        run: npm run build
+
+      - name: Check Rust backend
+        working-directory: upstream/RapidRAW/src-tauri
+        run: cargo check --locked
