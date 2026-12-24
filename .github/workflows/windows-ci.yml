@@ -42,3 +42,7 @@ jobs:
       - name: Check Rust backend
         working-directory: upstream/RapidRAW/src-tauri
         run: cargo check --locked
+
+      - name: Run Rust tests
+        working-directory: upstream/RapidRAW/src-tauri
+        run: cargo test --locked
