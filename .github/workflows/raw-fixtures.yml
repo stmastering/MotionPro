@@ -1,0 +1,53 @@
+name: RAW fixture smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decode:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro and pinned decoder
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+          cache-dependency-path: upstream/RapidRAW/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install frontend dependencies
+        working-directory: upstream/RapidRAW
+        run: npm ci
+
+      - name: Build frontend assets
+        working-directory: upstream/RapidRAW
+        run: npm run build
+
+      - name: Download and verify CC0 RAW fixtures
+        shell: pwsh
+        run: .\scripts\fetch-raw-fixtures.ps1
+
+      - name: Decode real camera RAW files
+        shell: pwsh
+        run: .\scripts\run-raw-smoke.ps1
+
+      - name: Upload developed previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motionpro-raw-smoke-previews
+          path: artifacts/raw-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
