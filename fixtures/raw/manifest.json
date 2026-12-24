@@ -10,7 +10,8 @@
       "camera": "Sony a7 III",
       "format": "ARW",
       "rawPixlsRecord": 2414,
-      "sha256": "250784580ea527442c09004417bb0eead484f2bf3ee8f9121a776ac65bb50d0f"
+      "sha256": "250784580ea527442c09004417bb0eead484f2bf3ee8f9121a776ac65bb50d0f",
+      "sourceUrl": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Sony-a7III.ARW"
     },
     {
       "id": "fujifilm-xt4-raf",
@@ -18,7 +19,8 @@
       "camera": "Fujifilm X-T4",
       "format": "RAF (X-Trans)",
       "rawPixlsRecord": 3918,
-      "sha256": "871836938ffa695f4c41765ddb107c2703ce755f7f3ced7e10f9e04746f1734e"
+      "sha256": "871836938ffa695f4c41765ddb107c2703ce755f7f3ced7e10f9e04746f1734e",
+      "sourceUrl": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Fujifilm-X-T4.RAF"
     }
   ],
   "note": "The source release states these samples are CC0-1.0. Keep binaries out of Git; inspect metadata for location/privacy data before redistribution."
