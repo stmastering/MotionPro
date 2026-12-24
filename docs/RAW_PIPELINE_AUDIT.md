@@ -1,0 +1,88 @@
+# RAW pipeline audit
+
+Audit baseline: RapidRAW submodule revision `2f000f91bd634c4483050b3753e064b8b97a4428`.
+This is a source-code review, not a measured image-quality verdict. Re-run it
+when the upstream gitlink changes.
+
+## Findings
+
+### Decode and sensor-domain processing
+
+The RAW path is implemented primarily in
+`src-tauri/src/decode/raw_processing.rs` and uses `rawler`:
+
+1. Build a `RawSource` from the source bytes and select a decoder.
+2. Read a `RawImage` and preserve its raw data representation.
+3. Apply DNG opcode list 1 where supported.
+4. Apply the linearization table.
+5. Optionally repair hot pixels.
+6. Read orientation and camera metadata.
+7. Derive camera white balance / camera-to-working-space information.
+8. Normalize CFA data and send it to the mosaic demosaic path when possible.
+9. Finish the RGB image, including optional denoise and orientation handling.
+
+The implementation also has a fast/preview path and embedded-preview extraction.
+Those paths must not be confused with the full-resolution RAW development path
+when comparing image quality.
+
+### Demosaicing
+
+`src-tauri/src/decode/demosaic.rs` contains a tiled GPU demosaic implementation
+using wgpu and the WGSL shader in `src-tauri/src/shaders/demosaic.wgsl`.
+
+The current implementation distinguishes:
+- Bayer CFA: staged RCD processing (the shader stage list includes RCD green
+  estimation, horizontal/vertical debiasing and red/blue reconstruction).
+- X-Trans CFA: a Markesteijn-family staged reconstruction path.
+
+The implementation has explicit tile budgeting, tile-size limits, pattern
+margins and separate GPU fallback infrastructure. CPU code exists under
+`decode/demosaic/cpu.rs`; inspect its exact selection conditions before
+assuming that every GPU failure falls back identically.
+
+### White balance and camera color
+
+`decode/white_balance.rs` converts camera-neutral / camera matrix data into
+white-balance and working-space values. `decode/raw_processing.rs` builds a
+camera-to-working transform from the as-shot or best available camera matrix.
+The render color-space module defines the working and output color spaces.
+
+The source review alone does not establish colorimetric accuracy. We need
+measured tests against known chart captures and a documented camera/profile
+matrix. Camera matrices may be absent, dual-illuminant or camera-specific.
+
+### GPU runtime
+
+The render GPU context is centralized in
+`src-tauri/src/render/gpu/context.rs`. It requests a high-performance adapter
+through wgpu and has fallback/recovery support in adjacent GPU modules.
+Keep wgpu as the GPU abstraction. On Windows this avoids coupling the product
+to a single graphics API; do not introduce a parallel Vulkan-only backend
+without profiling evidence.
+
+## Initial engineering assessment
+
+The baseline is substantially more advanced than a basic RAW viewer. It already
+contains a sensor-domain RAW path, GPU demosaic, color management, preview and
+export infrastructure. The next step is not to replace the demosaicer
+speculatively. It is to build reproducible fixtures, trace runtime decisions,
+and measure quality/performance by camera family.
+
+## Priority work
+
+1. Add a locally supplied, legally redistributable RAW fixture corpus.
+2. Record camera make/model, CFA, bit depth, dimensions, black/white levels,
+   active area, white-balance metadata, decoder path and GPU adapter.
+3. Add deterministic CPU/GPU parity tests for shared stages.
+4. Add chart-based camera color tests and highlight/shadow stress cases.
+5. Benchmark full-resolution decode, demosaic, preview and export separately.
+6. Only then change algorithms, defaults or shader scheduling.
+
+## Non-regression rules
+
+- Never overwrite source RAW files.
+- Keep existing sidecar/edit recipe compatibility.
+- Do not use embedded JPEG previews as ground truth for RAW rendering.
+- Record exact source revision, driver, GPU and settings for every result.
+- Do not commit copyrighted RAW fixtures or model weights without redistribution
+  rights and required attribution.
