@@ -26,6 +26,7 @@ foreach ($fixture in $manifest.fixtures) {
 }
 
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
+Write-Host "Headless decode mode: CPU fallback (no Tauri GPU context)"
 
 foreach ($file in $Files) {
     if ([System.IO.Path]::GetFileName($file) -ne $file -or -not $fixtureByName.ContainsKey($file)) {
