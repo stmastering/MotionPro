@@ -40,7 +40,7 @@ npm ci
 npm run start
 ```
 
-See `docs/DEVELOPMENT.md` and `docs/ARCHITECTURE.md` for the project plan.
+To produce a Windows x64 release installer, run `powershell -ExecutionPolicy Bypass -File .\\scripts\\build-windows.ps1` from the repository root. See `docs/DEVELOPMENT.md` and `docs/ARCHITECTURE.md` for details.
 
 ## Project principles
 
