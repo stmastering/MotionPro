@@ -6,11 +6,15 @@ high-quality photographic workflow with a first-class RAW pipeline.
 
 ## Upstream foundation
 
-The initial UI and application foundation is pinned as a Git submodule:
+The initial UI and application foundation is pinned as a Git submodule. MotionPro
+tracks a maintained integration fork so project-specific decoder and application
+changes can be pinned reproducibly while preserving the original upstream lineage:
 
-- Upstream: https://github.com/CyberTimon/RapidRAW
+- Original upstream: https://github.com/CyberTimon/RapidRAW
+- MotionPro-maintained integration fork: https://github.com/stmastering/RapidRAW
+- Submodule path: `upstream/RapidRAW`
+- Pinned integration revision: `e3b93572f621a9e4bfef1b87fe1d323732370721`
 - Upstream license: GNU AGPL-3.0
-- Pinned revision: 2f000f91bd634c4483050b3753e064b8b97a4428
 
 RapidRAW is a GPU-accelerated, non-destructive RAW editor using Rust, Tauri 2,
 React, TypeScript, Zustand and wgpu. MotionPro will preserve upstream notices
