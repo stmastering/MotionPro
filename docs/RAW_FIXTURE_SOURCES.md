@@ -72,3 +72,21 @@ samples contain GPS metadata; inspect and document this before publishing.
 A fixture download or decode failure must be reported with the fixture ID and
 must not silently skip the test. GPU tests should explicitly report when no
 compatible adapter is available, while CPU correctness tests remain mandatory.
+
+## Running the full RAW development pipeline locally
+
+After downloading the checksum-verified starter fixtures, run the headless smoke
+runner from the MotionPro repository root:
+
+```powershell
+.\scripts\fetch-raw-fixtures.ps1
+.\scripts\run-raw-smoke.ps1
+```
+
+The runner invokes the existing `raw_processing::develop_raw_image` path in the
+pinned RapidRAW submodule, writes 8-bit PNG previews to `artifacts/raw-smoke/`,
+and prints output dimensions, finite-sample coverage, min/max/mean values, the
+number of channel samples above 1.0, and elapsed time. This is a CPU-fallback
+smoke run unless a GPU decode context has already been initialized by the app;
+it is intended to verify real-file decode and produce reviewable outputs, not to
+establish reference-image fidelity or GPU parity.
