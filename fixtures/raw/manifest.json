@@ -1,0 +1,25 @@
+{
+  "source": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/tag/v1",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrievedFromRelease": "v1",
+  "fixtures": [
+    {
+      "id": "sony-a7iii-arw",
+      "file": "Sony-a7III.ARW",
+      "camera": "Sony a7 III",
+      "format": "ARW",
+      "rawPixlsRecord": 2414,
+      "sha256": "250784580ea527442c09004417bb0eead484f2bf3ee8f9121a776ac65bb50d0f"
+    },
+    {
+      "id": "fujifilm-xt4-raf",
+      "file": "Fujifilm-X-T4.RAF",
+      "camera": "Fujifilm X-T4",
+      "format": "RAF (X-Trans)",
+      "rawPixlsRecord": 3918,
+      "sha256": "871836938ffa695f4c41765ddb107c2703ce755f7f3ced7e10f9e04746f1734e"
+    }
+  ],
+  "note": "The source release states these samples are CC0-1.0. Keep binaries out of Git; inspect metadata for location/privacy data before redistribution."
+}
