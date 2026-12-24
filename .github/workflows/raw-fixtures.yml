@@ -2,6 +2,13 @@ name: RAW fixture smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/raw-fixtures.yml"
+      - "scripts/fetch-raw-fixtures.ps1"
+      - "scripts/run-raw-smoke.ps1"
+      - "fixtures/raw/manifest.json"
 
 permissions:
   contents: read
