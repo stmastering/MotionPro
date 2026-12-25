@@ -7,6 +7,7 @@ export type DevelopAdjustments = {
 type Props = { file:File; alt:string; adjustments:DevelopAdjustments };
 type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number };
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
+const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 
 export default function RenderedPreview({file,alt,adjustments}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
@@ -46,11 +47,12 @@ export default function RenderedPreview({file,alt,adjustments}:Props) {
     const render=async()=>{
       try{
         const bytes=Array.from(new Uint8Array(await file.arrayBuffer()));
-        const result=await invoke<RenderedImage>("render_preview",{bytes,adjustments});
+        const command=isRawFile(file.name)?"render_raw_preview":"render_preview";
+        const result=await invoke<RenderedImage>(command,isRawFile(file.name)?{bytes}:{bytes,adjustments});
         if(cancelled)return;
         const image=new Image();image.onload=()=>draw(image,result.previewWidth,result.previewHeight);
         image.src=result.dataUrl;
-      }catch{if(!cancelled)await fallback();}
+      }catch(error){if(!cancelled&&!isRawFile(file.name))await fallback();else if(!cancelled)console.error("MotionPro RAW preview failed",error);}
     };
     void render();return()=>{cancelled=true;};
   },[file,adjustments]);
