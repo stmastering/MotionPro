@@ -196,10 +196,6 @@ pub fn render_raw_preview(
             // RapidRAW already returns scene-linear Rec.2020 RGB32F. Do not
             // decode sRGB or apply another camera-to-working transform here.
             let pixels = bounded.to_rgb32f();
-            let candidate = std::sync::Arc::new(CachedRawPreview {
-                source_width, source_height, pixels,
-            });
-
             // Another request may have populated the same key while this
             // decode was running. Prefer that entry and only insert on a
             // genuine second miss.
@@ -208,7 +204,9 @@ pub fn render_raw_preview(
             if let Some(existing) = cache.touch(&requested_session) {
                 existing
             } else {
-                cache.insert(requested_session.clone(), (*candidate).clone_for_cache());
+                cache.insert(requested_session.clone(), CachedRawPreview {
+                    source_width, source_height, pixels,
+                });
                 cache.touch(&requested_session)
                     .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
             }
