@@ -140,7 +140,7 @@ export default function App() {
                 <div className="canvas-actions"><span className="zoom-label">FIT</span><button className="icon-button" aria-label="Zoom out">−</button><button className="icon-button" aria-label="Zoom in">＋</button><span className="toolbar-divider" /><button className="icon-button" aria-label="Compare">◫</button></div>
               </div>
               <div className="canvas-area">
-                {previewUrl ? (
+                {hasPreview ? (
                   <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} />}</div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
