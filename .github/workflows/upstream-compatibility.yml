@@ -1,0 +1,68 @@
+name: Upstream Compatibility
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - "src/RenderedPreview.tsx"
+      - "upstream/RapidRAW"
+      - ".gitmodules"
+      - ".github/workflows/upstream-compatibility.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - "src/RenderedPreview.tsx"
+      - "upstream/RapidRAW"
+      - ".gitmodules"
+      - ".github/workflows/upstream-compatibility.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+concurrency:
+  group: upstream-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upstream-compatibility:
+    name: Pinned upstream engine compatibility (read-only)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro and pinned upstream dependency
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+          cache-dependency-path: upstream/RapidRAW/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install upstream frontend dependencies
+        working-directory: upstream/RapidRAW
+        run: npm ci
+
+      - name: Upstream frontend typecheck
+        working-directory: upstream/RapidRAW
+        run: npm run typecheck
+
+      - name: Upstream frontend build
+        working-directory: upstream/RapidRAW
+        run: npm run build
+
+      - name: Check upstream Rust backend
+        working-directory: upstream/RapidRAW/src-tauri
+        run: cargo check --locked
+
+      - name: Run upstream Rust tests
+        working-directory: upstream/RapidRAW/src-tauri
+        run: cargo test --locked
