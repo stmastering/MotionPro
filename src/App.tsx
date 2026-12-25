@@ -53,7 +53,7 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) {
+    if (!file || !/\.(jpe?g|png)$/i.test(file.name)) {
       setPreviewUrl(null);
       return;
     }
