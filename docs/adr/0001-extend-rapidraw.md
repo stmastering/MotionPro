@@ -15,7 +15,7 @@ code and create a second processing pipeline to maintain.
 
 ## Decision
 
-MotionPro will extend the pinned RapidRAW codebase. Keep Rust for the native
+MotionPro will embed the pinned RapidRAW Rust library and extend it through a narrow public engine API. Keep Rust for the native
 backend, React/TypeScript for UI, and wgpu/WGSL for GPU work. Use CPU code as a
 reference/fallback where the upstream architecture provides it.
 
@@ -29,3 +29,15 @@ reference/fallback where the upstream architecture provides it.
   wgpu already provides backend selection and portability.
 - C++/Qt or another compute stack may be reconsidered only with benchmark data
   demonstrating a concrete limitation.
+
+## Integration boundary update
+
+The MotionPro native crate now depends on the pinned RapidRAW crate as a Rust
+library. A small public `motionpro_engine::develop_raw_to_linear_rgb32f`
+adapter exposes the existing RAW developer without exposing RapidRAW's
+internal module graph. MotionPro's preview cache retains the returned
+scene-linear Rec.2020 RGB32F image and applies display adjustments afterward.
+
+The API extension is maintained on the `motionpro-engine-api` branch of the
+RapidRAW fork. MotionPro pins the exact API commit through its submodule
+gitlink; routine upstream algorithm changes remain isolated from product code.
