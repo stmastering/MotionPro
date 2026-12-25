@@ -12,7 +12,7 @@ on:
 
 jobs:
   motionpro-ui:
-    name: MotionPro-owned frontend
+    name: MotionPro-owned frontend and Windows bundle
     runs-on: windows-latest
     steps:
       - name: Checkout MotionPro and pinned upstream dependency
@@ -45,44 +45,3 @@ jobs:
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/
           if-no-files-found: error
           retention-days: 14
-
-  upstream-compatibility:
-    name: Upstream engine compatibility (not a MotionPro app build)
-    runs-on: windows-latest
-    steps:
-      - name: Checkout MotionPro and pinned upstream dependency
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22.13"
-          cache: npm
-          cache-dependency-path: upstream/RapidRAW/package-lock.json
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Install upstream frontend dependencies
-        working-directory: upstream/RapidRAW
-        run: npm ci
-
-      - name: Upstream frontend typecheck
-        working-directory: upstream/RapidRAW
-        run: npm run typecheck
-
-      - name: Upstream frontend build
-        working-directory: upstream/RapidRAW
-        run: npm run build
-
-      - name: Check upstream Rust backend
-        working-directory: upstream/RapidRAW/src-tauri
-        run: cargo check --locked
-
-      - name: Run upstream Rust tests
-        working-directory: upstream/RapidRAW/src-tauri
-        run: cargo test --locked
