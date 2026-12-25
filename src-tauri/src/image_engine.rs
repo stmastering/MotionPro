@@ -200,23 +200,16 @@ pub fn render_raw_preview(
         } else {
             let source_bytes = bytes.as_ref()
                 .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
-            let source = rawler::rawsource::RawSource::new_from_slice(source_bytes);
-            let decoder = rawler::get_decoder(&source)
-                .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
-            let params = rawler::decoders::RawDecodeParams::default();
-            let raw_image = decoder.raw_image(&source, &params, false)
-                .map_err(|error| format!("MotionPro could not decode this RAW file: {error}"))?;
-            let developed = rawler::imgop::render::render(
-                raw_image,
-                &rawler::imgop::render::RenderOptions::default(),
-            )
-            .map_err(|error| format!("MotionPro could not develop this RAW file: {error}"))?;
-            let decoded = developed.to_dynamic_image()
-                .ok_or_else(|| "The RAW engine returned an unsupported preview format.".to_string())?;
-            let source_width = decoded.width();
-            let source_height = decoded.height();
-            let bounded = decoded.thumbnail(2000, 2000);
-            let pixels = to_linear_working_preview(&bounded);
+            let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
+                source_bytes,
+                rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
+            )?;
+            let source_width = developed.width();
+            let source_height = developed.height();
+            let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
+            // RapidRAW already returns scene-linear Rec.2020 RGB32F. Do not
+            // decode sRGB or apply another camera-to-working transform here.
+            let pixels = bounded.to_rgb32f();
             cache.insert(requested_session.clone(), CachedRawPreview {
                 source_width, source_height, pixels,
             });
