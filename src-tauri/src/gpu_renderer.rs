@@ -22,6 +22,9 @@ struct GpuState {
     queue: wgpu::Queue,
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
+    max_storage_buffer_binding_size: u64,
+    max_buffer_size: u64,
+    max_compute_workgroups_per_dimension: u32,
 }
 static GPU: OnceLock<Result<GpuState, String>> = OnceLock::new();
 
@@ -69,7 +72,13 @@ fn initialize() -> Result<GpuState, String> {
         compilation_options: Default::default(),
         cache: None,
     });
-    Ok(GpuState { device, queue, pipeline, layout })
+    let limits = device.limits();
+    Ok(GpuState {
+        device, queue, pipeline, layout,
+        max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size as u64,
+        max_buffer_size: limits.max_buffer_size,
+        max_compute_workgroups_per_dimension: limits.max_compute_workgroups_per_dimension,
+    })
 }
 
 pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Result<Rgb32FImage, String> {
@@ -81,10 +90,15 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
         return Err("Image dimensions exceed GPU preview limits".into());
     }
     let workgroups = (count as u32).div_ceil(WORKGROUP_SIZE);
-    if workgroups > 65_535 {
+    let state = GPU.get_or_init(initialize).as_ref().map_err(Clone::clone)?;
+    let buffer_size = (count as u64).checked_mul(4 * std::mem::size_of::<f32>() as u64)
+        .ok_or_else(|| "GPU preview buffer size overflow".to_string())?;
+    if workgroups > state.max_compute_workgroups_per_dimension {
         return Err("Image is too large for one GPU dispatch".into());
     }
-    let state = GPU.get_or_init(initialize).as_ref().map_err(Clone::clone)?;
+    if buffer_size > state.max_storage_buffer_binding_size || buffer_size > state.max_buffer_size {
+        return Err("Image exceeds the GPU storage-buffer limits".into());
+    }
     let mut rgba = Vec::with_capacity(count * 4);
     for p in source.pixels() { rgba.extend_from_slice(&[p[0], p[1], p[2], 1.0]); }
 
