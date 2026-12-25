@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import RenderedPreview from "./RenderedPreview";
 
 type View = "develop" | "library";
+const isRawFile = (name: string) => /\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 type Adjustments = {
   exposure: number;
   contrast: number;
@@ -61,6 +62,8 @@ export default function App() {
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  const hasPreview = Boolean(previewUrl) || Boolean(file && isRawFile(file.name));
 
   const fileSize = useMemo(() => {
     if (!file) return "";
@@ -142,12 +145,12 @@ export default function App() {
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
-                    <strong>{file ? "RAW preview is not connected yet" : "Your next great image starts here"}</strong>
-                    <span>{file ? "The file is selected. MotionPro's RAW decode and render service will be connected in the next milestone." : "Import a photo to begin. JPG and PNG are rendered with live adjustments. RAW decoding is the next engine milestone."}</span>
+                    <strong>{file ? "RAW preview could not be rendered" : "Your next great image starts here"}</strong>
+                    <span>{file ? "MotionPro could not develop this RAW file. Check that the camera format is supported." : "Import a photo to begin. JPG, PNG and supported camera RAW files are rendered by the native engine."}</span>
                     <span className="canvas-cta">＋ Choose a photo</span>
                   </button>
                 )}
-                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{previewUrl ? "LIVE RENDER · PREVIEW RESOLUTION" : "PREVIEW NOT RENDERED"}</span></div>
+                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{hasPreview ? "LIVE RENDER · PREVIEW RESOLUTION" : "PREVIEW NOT RENDERED"}</span></div>
               </div>
               <div className="filmstrip">
                 <div className="filmstrip-heading"><span>FILMSTRIP</span><span>{file ? "1 PHOTO" : "0 PHOTOS"}</span></div>
