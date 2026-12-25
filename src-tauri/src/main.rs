@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod image_engine;
+mod decode { pub mod white_balance; }
+mod render { pub mod color_space; }
 
 fn main() {
     tauri::Builder::default()

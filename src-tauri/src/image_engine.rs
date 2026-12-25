@@ -59,22 +59,122 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
 }
 
 
-/// One-entry cache for the developed, unadjusted RAW preview.
+/// Multi-image RAW develop cache adapted from RapidRAW's decoded-image cache.
 #[derive(Default)]
 pub struct RawPreviewCache {
-    entry: Mutex<Option<CachedRawPreview>>,
+    state: Mutex<RawPreviewCacheState>,
+}
+
+#[derive(Default)]
+struct RawPreviewCacheState {
+    entries: std::collections::HashMap<String, std::sync::Arc<CachedRawPreview>>,
+    lru: std::collections::VecDeque<String>,
+    total_bytes: usize,
 }
 
 struct CachedRawPreview {
-    session_id: String,
     source_width: u32,
     source_height: u32,
-    pixels: image::RgbaImage,
+    pixels: image::Rgb32FImage,
 }
 
-/// Decode and develop a camera RAW file through the pinned Rawler engine.
-/// The returned preview is rendered to sRGB by Rawler before MotionPro's
-/// non-destructive adjustment stage is applied.
+impl CachedRawPreview {
+    fn byte_size(&self) -> usize {
+        self.pixels.as_raw().len() * std::mem::size_of::<f32>()
+    }
+}
+
+impl RawPreviewCacheState {
+    const MAX_ENTRIES: usize = 4;
+    const MAX_BYTES: usize = 192 * 1024 * 1024;
+
+    fn touch(&mut self, key: &str) -> Option<std::sync::Arc<CachedRawPreview>> {
+        let value = self.entries.get(key)?.clone();
+        self.lru.retain(|candidate| candidate != key);
+        self.lru.push_back(key.to_owned());
+        Some(value)
+    }
+
+    fn insert(&mut self, key: String, value: CachedRawPreview) {
+        if let Some(previous) = self.entries.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(previous.byte_size());
+        }
+        let value = std::sync::Arc::new(value);
+        self.total_bytes = self.total_bytes.saturating_add(value.byte_size());
+        self.entries.insert(key.clone(), value);
+        self.lru.retain(|candidate| candidate != &key);
+        self.lru.push_back(key);
+
+        while self.entries.len() > Self::MAX_ENTRIES || self.total_bytes > Self::MAX_BYTES {
+            let Some(oldest) = self.lru.pop_front() else { break };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.byte_size());
+            }
+        }
+    }
+}
+
+/// Convert the decoder's sRGB preview into RapidRAW's linear Rec.2020 working
+/// space. Subsequent Develop operations therefore work on linear float pixels.
+fn to_linear_working_preview(source: &DynamicImage) -> image::Rgb32FImage {
+    use crate::render::color_space::{srgb_decode, srgb_to_working};
+    let matrix = srgb_to_working();
+    let mut image = source.to_rgb32f();
+    for pixel in image.pixels_mut() {
+        let linear = glam::Vec3::new(
+            srgb_decode(pixel[0]),
+            srgb_decode(pixel[1]),
+            srgb_decode(pixel[2]),
+        );
+        let working = matrix * linear;
+        pixel[0] = working.x;
+        pixel[1] = working.y;
+        pixel[2] = working.z;
+    }
+    image
+}
+
+/// Apply Develop settings in linear Rec.2020 and convert to sRGB for preview.
+fn render_working_preview(
+    source: &image::Rgb32FImage,
+    adjustments: Adjustments,
+) -> image::RgbaImage {
+    use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
+    let output = OutputTransform::srgb(true);
+    let exposure = 2.0_f32.powf(adjustments.exposure.clamp(-10.0, 10.0));
+    let contrast = (1.0 + adjustments.contrast / 100.0).clamp(0.05, 4.0);
+    let highlights = adjustments.highlights / 100.0;
+    let shadows = adjustments.shadows / 100.0;
+    let whites = adjustments.whites / 100.0;
+    let blacks = adjustments.blacks / 100.0;
+    let temperature = (adjustments.temperature / 100.0 * 0.35).exp();
+    let tint = (adjustments.tint / 100.0 * 0.25).exp();
+    let mut rendered = image::RgbaImage::new(source.width(), source.height());
+
+    for (input, pixel) in source.pixels().zip(rendered.pixels_mut()) {
+        let mut rgb = [input[0], input[1], input[2]];
+        let luma = luminance(&rgb).max(0.0);
+        let shadow_weight = (1.0 - luma.clamp(0.0, 1.0)).powi(2);
+        let highlight_weight = luma.clamp(0.0, 1.0).powi(2);
+        let tonal = shadows * shadow_weight * 0.18
+            + highlights * highlight_weight * 0.18
+            + whites * highlight_weight * 0.08
+            + blacks * shadow_weight * 0.08;
+
+        rgb[0] = ((rgb[0] * exposure - 0.18) * contrast + 0.18 + tonal) * temperature;
+        rgb[1] = ((rgb[1] * exposure - 0.18) * contrast + 0.18 + tonal) / tint;
+        rgb[2] = ((rgb[2] * exposure - 0.18) * contrast + 0.18 + tonal) / temperature;
+
+        let encoded_working = rgb.map(|channel| TransferCurve::SRGB.encode(channel.max(0.0)));
+        let srgb = output.apply_srgb_encoded(encoded_working);
+        pixel[0] = clamp_channel(srgb[0] * 255.0);
+        pixel[1] = clamp_channel(srgb[1] * 255.0);
+        pixel[2] = clamp_channel(srgb[2] * 255.0);
+        pixel[3] = 255;
+    }
+    rendered
+}
+
 #[tauri::command]
 pub fn render_raw_preview(
     state: tauri::State<'_, RawPreviewCache>,
@@ -82,8 +182,6 @@ pub fn render_raw_preview(
     session_id: Option<String>,
     adjustments: Adjustments,
 ) -> Result<RenderedImage, String> {
-    // The first request supplies file bytes; subsequent slider updates supply
-    // only the opaque session identifier returned by that first request.
     let requested_session = if let Some(source_bytes) = bytes.as_ref() {
         if source_bytes.is_empty() {
             return Err("The selected RAW image is empty.".into());
@@ -93,67 +191,47 @@ pub fn render_raw_preview(
     } else {
         session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
     };
-    let mut cache = state.entry.lock()
-        .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
 
-    if cache.as_ref().map(|entry| entry.session_id.as_str()) != Some(requested_session.as_str()) {
-        let source_bytes = bytes.as_ref()
-            .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
-        let source = rawler::rawsource::RawSource::new_from_slice(source_bytes);
-        let decoder = rawler::get_decoder(&source)
-            .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
-        let params = rawler::decoders::RawDecodeParams::default();
-        let raw_image = decoder.raw_image(&source, &params, false)
-            .map_err(|error| format!("MotionPro could not decode this RAW file: {error}"))?;
-        let developed = rawler::imgop::render::render(
-            raw_image,
-            &rawler::imgop::render::RenderOptions::default(),
-        )
-        .map_err(|error| format!("MotionPro could not develop this RAW file: {error}"))?;
-        let decoded = developed.to_dynamic_image()
-            .ok_or_else(|| "The RAW engine returned an unsupported preview format.".to_string())?;
-        let source_width = decoded.width();
-        let source_height = decoded.height();
-        let pixels = decoded.thumbnail(2000, 2000).to_rgba8();
+    let cached = {
+        let mut cache = state.state.lock()
+            .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+        if let Some(existing) = cache.touch(&requested_session) {
+            existing
+        } else {
+            let source_bytes = bytes.as_ref()
+                .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+            let source = rawler::rawsource::RawSource::new_from_slice(source_bytes);
+            let decoder = rawler::get_decoder(&source)
+                .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
+            let params = rawler::decoders::RawDecodeParams::default();
+            let raw_image = decoder.raw_image(&source, &params, false)
+                .map_err(|error| format!("MotionPro could not decode this RAW file: {error}"))?;
+            let developed = rawler::imgop::render::render(
+                raw_image,
+                &rawler::imgop::render::RenderOptions::default(),
+            )
+            .map_err(|error| format!("MotionPro could not develop this RAW file: {error}"))?;
+            let decoded = developed.to_dynamic_image()
+                .ok_or_else(|| "The RAW engine returned an unsupported preview format.".to_string())?;
+            let source_width = decoded.width();
+            let source_height = decoded.height();
+            let bounded = decoded.thumbnail(2000, 2000);
+            let pixels = to_linear_working_preview(&bounded);
+            cache.insert(requested_session.clone(), CachedRawPreview {
+                source_width, source_height, pixels,
+            });
+            cache.touch(&requested_session)
+                .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+        }
+    };
 
-        *cache = Some(CachedRawPreview { session_id: requested_session.clone(), source_width, source_height, pixels });
-    }
-
-    // Clone only the bounded preview image, never the original full-size RAW buffer.
-    let cached = cache.as_ref().expect("cache entry was populated");
+    let preview = render_working_preview(&cached.pixels, adjustments);
     let source_width = cached.source_width;
     let source_height = cached.source_height;
-    let mut preview = cached.pixels.clone();
-    drop(cache);
-
-    let exposure = 2.0_f32.powf(adjustments.exposure);
-    let contrast = (259.0 * (adjustments.contrast + 255.0))
-        / (255.0 * (259.0 - adjustments.contrast.clamp(-254.0, 254.0)));
-    let temperature = adjustments.temperature * 0.55;
-    let tint = adjustments.tint * 0.35;
-    let highlights = adjustments.highlights / 100.0;
-    let shadows = adjustments.shadows / 100.0;
-    let whites = adjustments.whites * 0.42;
-    let blacks = adjustments.blacks * 0.42;
-    for pixel in preview.pixels_mut() {
-        let red = pixel[0] as f32;
-        let green = pixel[1] as f32;
-        let blue = pixel[2] as f32;
-        let luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0;
-        let shadow_weight = (1.0 - luminance).powi(2);
-        let highlight_weight = luminance.powi(2);
-        let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
-            + whites * highlight_weight + blacks * shadow_weight;
-        pixel[0] = clamp_channel((red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint);
-        pixel[1] = clamp_channel((green * exposure - 128.0) * contrast + 128.0 + tonal + tint);
-        pixel[2] = clamp_channel((blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint);
-    }
-
     let preview_width = preview.width();
     let preview_height = preview.height();
     let mut encoded = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(preview)
-        .write_to(&mut encoded, ImageFormat::Png)
+    DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
         .map_err(|error| format!("MotionPro could not encode the RAW preview: {error}"))?;
 
     Ok(RenderedImage {
