@@ -172,12 +172,18 @@ pub fn render_raw_preview(
         session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
     };
 
+    // Keep expensive RAW decoding outside the cache mutex. A cache miss may
+    // take seconds; holding this lock would otherwise block previews for every
+    // other open RAW image until the decoder finishes.
     let cached = {
         let mut cache = state.state.lock()
             .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
-        if let Some(existing) = cache.touch(&requested_session) {
-            existing
-        } else {
+        cache.touch(&requested_session)
+    };
+
+    let cached = match cached {
+        Some(existing) => existing,
+        None => {
             let source_bytes = bytes.as_ref()
                 .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
             let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
@@ -190,11 +196,22 @@ pub fn render_raw_preview(
             // RapidRAW already returns scene-linear Rec.2020 RGB32F. Do not
             // decode sRGB or apply another camera-to-working transform here.
             let pixels = bounded.to_rgb32f();
-            cache.insert(requested_session.clone(), CachedRawPreview {
+            let candidate = std::sync::Arc::new(CachedRawPreview {
                 source_width, source_height, pixels,
             });
-            cache.touch(&requested_session)
-                .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+
+            // Another request may have populated the same key while this
+            // decode was running. Prefer that entry and only insert on a
+            // genuine second miss.
+            let mut cache = state.state.lock()
+                .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+            if let Some(existing) = cache.touch(&requested_session) {
+                existing
+            } else {
+                cache.insert(requested_session.clone(), (*candidate).clone_for_cache());
+                cache.touch(&requested_session)
+                    .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+            }
         }
     };
 
