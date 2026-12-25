@@ -52,6 +52,7 @@ export default function App() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rawMetadata, setRawMetadata] = useState<RawFileMetadata | null>(null);
+  const [histogram, setHistogram] = useState<number[]>([]);
   const [adjustments, setAdjustments] = useState(initialAdjustments);
   const [expanded, setExpanded] = useState(["LIGHT", "COLOR"]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -155,7 +156,7 @@ export default function App() {
               </div>
               <div className="canvas-area">
                 {hasPreview ? (
-                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} />}</div>
+                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} onHistogram={setHistogram} />}</div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
@@ -180,7 +181,7 @@ export default function App() {
                 <div className="metadata-line"><span>ISO</span><span>{rawMetadata.iso ?? "—"}</span></div>
                 <div className="metadata-line"><span>Captured</span><span>{rawMetadata.capturedAt ?? "—"}</span></div>
               </div>}
-              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Rust CPU render · preview resolution</div></div>
+              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div>{histogram.length ? <div className="histogram-bars" aria-label="Live luminance histogram">{histogram.map((height,index)=><span key={index} style={{height: String(height)+"%"}} />)}</div> : <div className="histogram-empty">Histogram appears after rendering</div>}</div>
               {groups.map((group) => (
                 <section className="control-group" key={group.title}>
                   <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
