@@ -2,7 +2,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use image::{DynamicImage, ImageFormat};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -62,7 +62,7 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
 /// Multi-image RAW develop cache adapted from RapidRAW's decoded-image cache.
 #[derive(Default)]
 pub struct RawPreviewCache {
-    state: Mutex<RawPreviewCacheState>,
+    state: Arc<Mutex<RawPreviewCacheState>>,
 }
 
 #[derive(Default)]
@@ -156,77 +156,79 @@ fn render_working_preview(
 }
 
 #[tauri::command]
-pub fn render_raw_preview(
+pub async fn render_raw_preview(
     state: tauri::State<'_, RawPreviewCache>,
     bytes: Option<Vec<u8>>,
     session_id: Option<String>,
     adjustments: Adjustments,
 ) -> Result<RenderedImage, String> {
-    let requested_session = if let Some(source_bytes) = bytes.as_ref() {
-        if source_bytes.is_empty() {
-            return Err("The selected RAW image is empty.".into());
-        }
-        let digest = Sha256::digest(source_bytes);
-        digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
-    } else {
-        session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
-    };
+    // Clone the cache handle before moving CPU-heavy work to the blocking pool.
+    let cache_state = Arc::clone(&state.state);
 
-    // Keep expensive RAW decoding outside the cache mutex. A cache miss may
-    // take seconds; holding this lock would otherwise block previews for every
-    // other open RAW image until the decoder finishes.
-    let cached = {
-        let mut cache = state.state.lock()
-            .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
-        cache.touch(&requested_session)
-    };
-
-    let cached = match cached {
-        Some(existing) => existing,
-        None => {
-            let source_bytes = bytes.as_ref()
-                .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
-            let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
-                source_bytes,
-                rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
-            )?;
-            let source_width = developed.width();
-            let source_height = developed.height();
-            let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
-            // RapidRAW already returns scene-linear Rec.2020 RGB32F. Do not
-            // decode sRGB or apply another camera-to-working transform here.
-            let pixels = bounded.to_rgb32f();
-            // Another request may have populated the same key while this
-            // decode was running. Prefer that entry and only insert on a
-            // genuine second miss.
-            let mut cache = state.state.lock()
-                .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
-            if let Some(existing) = cache.touch(&requested_session) {
-                existing
-            } else {
-                cache.insert(requested_session.clone(), CachedRawPreview {
-                    source_width, source_height, pixels,
-                });
-                cache.touch(&requested_session)
-                    .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let requested_session = if let Some(source_bytes) = bytes.as_ref() {
+            if source_bytes.is_empty() {
+                return Err("The selected RAW image is empty.".into());
             }
-        }
-    };
+            let digest = Sha256::digest(source_bytes);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        } else {
+            session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
+        };
 
-    let preview = render_working_preview(&cached.pixels, adjustments);
-    let source_width = cached.source_width;
-    let source_height = cached.source_height;
-    let preview_width = preview.width();
-    let preview_height = preview.height();
-    let mut encoded = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
-        .map_err(|error| format!("MotionPro could not encode the RAW preview: {error}"))?;
+        // Decode outside the mutex so other open images remain responsive.
+        let cached = {
+            let mut cache = cache_state.lock()
+                .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+            cache.touch(&requested_session)
+        };
 
-    Ok(RenderedImage {
-        data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
-        source_width, source_height, preview_width, preview_height,
-        format: "RAW developed preview", session_id: Some(requested_session),
+        let cached = match cached {
+            Some(existing) => existing,
+            None => {
+                let source_bytes = bytes.as_ref()
+                    .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
+                    source_bytes,
+                    rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
+                )?;
+                let source_width = developed.width();
+                let source_height = developed.height();
+                let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
+                // RapidRAW returns scene-linear Rec.2020 RGB32F.
+                let pixels = bounded.to_rgb32f();
+
+                let mut cache = cache_state.lock()
+                    .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+                if let Some(existing) = cache.touch(&requested_session) {
+                    existing
+                } else {
+                    cache.insert(requested_session.clone(), CachedRawPreview {
+                        source_width, source_height, pixels,
+                    });
+                    cache.touch(&requested_session)
+                        .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+                }
+            }
+        };
+
+        let preview = render_working_preview(&cached.pixels, adjustments);
+        let source_width = cached.source_width;
+        let source_height = cached.source_height;
+        let preview_width = preview.width();
+        let preview_height = preview.height();
+        let mut encoded = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
+            .map_err(|error| format!("MotionPro could not encode the RAW preview: {error}"))?;
+
+        Ok(RenderedImage {
+            data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
+            source_width, source_height, preview_width, preview_height,
+            format: "RAW developed preview", session_id: Some(requested_session),
+        })
     })
+    .await
+    .map_err(|error| format!("RAW preview worker failed: {error}"))?
 }
 
 #[derive(Debug, Serialize)]
