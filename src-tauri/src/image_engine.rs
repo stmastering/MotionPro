@@ -60,7 +60,7 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
 /// The returned preview is rendered to sRGB by Rawler before MotionPro's
 /// non-destructive adjustment stage is applied.
 #[tauri::command]
-pub fn render_raw_preview(bytes: Vec<u8>) -> Result<RenderedImage, String> {
+pub fn render_raw_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<RenderedImage, String> {
     if bytes.is_empty() {
         return Err("The selected RAW image is empty.".into());
     }
@@ -81,7 +81,29 @@ pub fn render_raw_preview(bytes: Vec<u8>) -> Result<RenderedImage, String> {
         .ok_or_else(|| "The RAW engine returned an unsupported preview format.".to_string())?;
     let source_width = decoded.width();
     let source_height = decoded.height();
-    let preview = decoded.thumbnail(2000, 2000).to_rgba8();
+    let mut preview = decoded.thumbnail(2000, 2000).to_rgba8();
+    let exposure = 2.0_f32.powf(adjustments.exposure);
+    let contrast = (259.0 * (adjustments.contrast + 255.0))
+        / (255.0 * (259.0 - adjustments.contrast.clamp(-254.0, 254.0)));
+    let temperature = adjustments.temperature * 0.55;
+    let tint = adjustments.tint * 0.35;
+    let highlights = adjustments.highlights / 100.0;
+    let shadows = adjustments.shadows / 100.0;
+    let whites = adjustments.whites * 0.42;
+    let blacks = adjustments.blacks * 0.42;
+    for pixel in preview.pixels_mut() {
+        let red = pixel[0] as f32;
+        let green = pixel[1] as f32;
+        let blue = pixel[2] as f32;
+        let luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0;
+        let shadow_weight = (1.0 - luminance).powi(2);
+        let highlight_weight = luminance.powi(2);
+        let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
+            + whites * highlight_weight + blacks * shadow_weight;
+        pixel[0] = clamp_channel((red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint);
+        pixel[1] = clamp_channel((green * exposure - 128.0) * contrast + 128.0 + tonal + tint);
+        pixel[2] = clamp_channel((blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint);
+    }
     let preview_width = preview.width();
     let preview_height = preview.height();
 
