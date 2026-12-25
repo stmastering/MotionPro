@@ -1,11 +1,10 @@
-name: Upstream Compatibility
+name: Embedded RAW Engine Compatibility
 
 on:
   push:
     branches: [main, develop]
     paths:
       - "src-tauri/**"
-      - "src/RenderedPreview.tsx"
       - "upstream/RapidRAW"
       - ".gitmodules"
       - ".github/workflows/upstream-compatibility.yml"
@@ -13,61 +12,40 @@ on:
     branches: [main, develop]
     paths:
       - "src-tauri/**"
-      - "src/RenderedPreview.tsx"
       - "upstream/RapidRAW"
       - ".gitmodules"
       - ".github/workflows/upstream-compatibility.yml"
   workflow_dispatch:
-  schedule:
-    - cron: "0 3 * * 1"
 
 concurrency:
-  group: upstream-compatibility-${{ github.ref }}
+  group: embedded-raw-engine-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  upstream-compatibility:
-    name: Pinned upstream engine compatibility (read-only)
+  motionpro-engine:
+    name: MotionPro with pinned embedded RAW engine
     runs-on: windows-latest
     steps:
-      - name: Checkout MotionPro and pinned upstream dependency
+      - name: Checkout MotionPro and pinned RAW engine source
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22.13"
-          cache: npm
-          cache-dependency-path: upstream/RapidRAW/package-lock.json
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache Rust dependencies and build outputs
+      - name: Cache MotionPro Rust dependencies and build outputs
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: upstream/RapidRAW/src-tauri -> target
+          workspaces: src-tauri -> target
 
-      - name: Install upstream frontend dependencies
-        working-directory: upstream/RapidRAW
-        run: npm ci
+      - name: Check MotionPro and embedded RAW engine integration
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Upstream frontend typecheck
-        working-directory: upstream/RapidRAW
-        run: npm run typecheck
-
-      - name: Upstream frontend build
-        working-directory: upstream/RapidRAW
-        run: npm run build
-
-      - name: Check upstream Rust backend
-        working-directory: upstream/RapidRAW/src-tauri
-        run: cargo check --locked
-
-      - name: Run upstream Rust tests
-        working-directory: upstream/RapidRAW/src-tauri
-        run: cargo test --locked
+      - name: Run MotionPro Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
