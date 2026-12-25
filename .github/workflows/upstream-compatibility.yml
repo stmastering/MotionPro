@@ -47,6 +47,11 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: upstream/RapidRAW/src-tauri -> target
+
       - name: Install upstream frontend dependencies
         working-directory: upstream/RapidRAW
         run: npm ci

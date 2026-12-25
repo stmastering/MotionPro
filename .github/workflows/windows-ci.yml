@@ -7,41 +7,52 @@ concurrency:
 on:
   push:
     branches: [main, develop]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - ".github/workflows/windows-ci.yml"
   pull_request:
     branches: [main, develop]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - ".github/workflows/windows-ci.yml"
+
+permissions:
+  contents: read
 
 jobs:
-  motionpro-ui:
-    name: MotionPro-owned frontend and Windows bundle
+  frontend:
+    name: MotionPro frontend checks
     runs-on: windows-latest
     steps:
-      - name: Checkout MotionPro and pinned upstream dependency
+      - name: Checkout MotionPro
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "22.13"
 
+      - name: Cache npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Install MotionPro frontend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
 
       - name: Typecheck MotionPro frontend
         run: npm run typecheck
 
       - name: Build MotionPro frontend
         run: npm run build
-
-      - name: Build MotionPro Windows x64 desktop bundle
-        shell: pwsh
-        run: ./scripts/build-windows.ps1
-
-      - name: Upload MotionPro Windows x64 bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: motionpro-windows-x64
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/
-          if-no-files-found: error
-          retention-days: 14

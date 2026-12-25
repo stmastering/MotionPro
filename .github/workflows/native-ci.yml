@@ -1,0 +1,48 @@
+name: Native CI
+
+concurrency:
+  group: native-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - ".gitmodules"
+      - "upstream/RapidRAW"
+      - ".github/workflows/native-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - ".gitmodules"
+      - "upstream/RapidRAW"
+      - ".github/workflows/native-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: MotionPro Rust checks and tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Run MotionPro Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
