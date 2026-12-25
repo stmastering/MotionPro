@@ -1,3 +1,4 @@
+// Adapted from stmastering/RapidRAW (AGPL-3.0), pinned source commit e3b93572f621a9e4bfef1b87fe1d323732370721.
 use glam::{DMat3, DVec2, DVec3, Mat3, Vec3};
 use moxcms::{
     Chromaticity, ColorPrimaries, ColorProfile, LocalizableString, ProfileText, ToneReprCurve, XyY,

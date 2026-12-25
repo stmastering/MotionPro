@@ -12,6 +12,7 @@ tauri-build = { version = "2" }
 base64 = "0.22.1"
 glam = "0.34"
 moxcms = "0.9.3"
+serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"

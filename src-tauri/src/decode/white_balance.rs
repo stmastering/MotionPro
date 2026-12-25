@@ -1,3 +1,4 @@
+// Adapted from stmastering/RapidRAW (AGPL-3.0), pinned source commit e3b93572f621a9e4bfef1b87fe1d323732370721.
 use crate::render::color_space::{BRADFORD, WHITE_D65, WORKING, chromaticity_to_xyz};
 use glam::{DMat3, DVec3, Mat3};
 use serde::{Deserialize, Serialize};
