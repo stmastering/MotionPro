@@ -5,12 +5,13 @@ export type DevelopAdjustments = {
   whites:number; blacks:number; temperature:number; tint:number;
 };
 type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
-type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number };
+type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number; sessionId?:string|null };
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 
 export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
+  const rawSessionRef=useRef<{file:File;id:string}|null>(null);
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     let cancelled=false;
@@ -59,9 +60,12 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
     };
     const render=async()=>{
       try{
-        const bytes=Array.from(new Uint8Array(await file.arrayBuffer()));
-        const command=isRawFile(file.name)?"render_raw_preview":"render_preview";
-        const result=await invoke<RenderedImage>(command,{bytes,adjustments});
+        const raw=isRawFile(file.name);
+        const existingSession=rawSessionRef.current?.file===file?rawSessionRef.current.id:null;
+        const bytes=existingSession?undefined:Array.from(new Uint8Array(await file.arrayBuffer()));
+        const command=raw?"render_raw_preview":"render_preview";
+        const result=await invoke<RenderedImage>(command,{bytes,sessionId:existingSession,adjustments});
+        if(raw&&result.sessionId)rawSessionRef.current={file,id:result.sessionId};
         if(cancelled)return;
         const image=new Image();image.onload=()=>{draw(image,result.previewWidth,result.previewHeight);reportHistogram();};
         image.onerror=()=>{if(!cancelled)onError("The image engine returned a preview that could not be displayed.");};
