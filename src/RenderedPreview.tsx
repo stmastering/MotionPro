@@ -4,16 +4,17 @@ export type DevelopAdjustments = {
   exposure:number; contrast:number; highlights:number; shadows:number;
   whites:number; blacks:number; temperature:number; tint:number;
 };
-type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void };
+type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
 type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number };
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 
-export default function RenderedPreview({file,alt,adjustments,onHistogram}:Props) {
+export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     let cancelled=false;
+    onError(null);
     const reportHistogram=()=>{
       const context=canvas.getContext("2d",{willReadFrequently:true});
       if(!context)return;
@@ -54,7 +55,7 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram}:Props
         }
         context.putImageData(frame,0,0);reportHistogram();URL.revokeObjectURL(url);
       };
-      image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
+      image.onerror=()=>{URL.revokeObjectURL(url);if(!cancelled)onError("This image could not be decoded by the browser preview engine.");};image.src=url;
     };
     const render=async()=>{
       try{
@@ -63,10 +64,15 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram}:Props
         const result=await invoke<RenderedImage>(command,{bytes,adjustments});
         if(cancelled)return;
         const image=new Image();image.onload=()=>{draw(image,result.previewWidth,result.previewHeight);reportHistogram();};
+        image.onerror=()=>{if(!cancelled)onError("The image engine returned a preview that could not be displayed.");};
         image.src=result.dataUrl;
-      }catch(error){if(!cancelled&&!isRawFile(file.name))await fallback();else if(!cancelled)console.error("MotionPro RAW preview failed",error);}
+      }catch(error){
+        if(cancelled)return;
+        if(!isRawFile(file.name)){await fallback();return;}
+        onError(typeof error==="string"?error:error instanceof Error?error.message:"MotionPro could not develop this RAW file.");
+      }
     };
     void render();return()=>{cancelled=true;};
-  },[file,adjustments,onHistogram]);
+  },[file,adjustments,onHistogram,onError]);
   return <canvas ref={canvasRef} role="img" aria-label={alt} className="rendered-preview"/>;
 }
