@@ -4,16 +4,28 @@ export type DevelopAdjustments = {
   exposure:number; contrast:number; highlights:number; shadows:number;
   whites:number; blacks:number; temperature:number; tint:number;
 };
-type Props = { file:File; alt:string; adjustments:DevelopAdjustments };
+type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void };
 type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number };
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 
-export default function RenderedPreview({file,alt,adjustments}:Props) {
+export default function RenderedPreview({file,alt,adjustments,onHistogram}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     let cancelled=false;
+    const reportHistogram=()=>{
+      const context=canvas.getContext("2d",{willReadFrequently:true});
+      if(!context)return;
+      const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+      const bins=Array.from({length:32},()=>0);
+      for(let i=0;i<pixels.length;i+=4){
+        const luminance=(0.2126*pixels[i]+0.7152*pixels[i+1]+0.0722*pixels[i+2])/255;
+        bins[Math.min(31,Math.floor(luminance*32))]++;
+      }
+      const peak=Math.max(1,...bins);
+      onHistogram(bins.map(value=>Math.max(2,Math.round(value/peak*100))));
+    };
     const draw=(source:CanvasImageSource,width:number,height:number)=>{
       if(cancelled)return;
       const scale=Math.min(1,2000/Math.max(width,height));
@@ -40,7 +52,7 @@ export default function RenderedPreview({file,alt,adjustments}:Props) {
           p[i+1]=clamp((g*exposure-128)*contrast+128+tonal+tint);
           p[i+2]=clamp((b*exposure-128)*contrast+128+tonal-temperature-tint);
         }
-        context.putImageData(frame,0,0);URL.revokeObjectURL(url);
+        context.putImageData(frame,0,0);reportHistogram();URL.revokeObjectURL(url);
       };
       image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
     };
@@ -50,11 +62,11 @@ export default function RenderedPreview({file,alt,adjustments}:Props) {
         const command=isRawFile(file.name)?"render_raw_preview":"render_preview";
         const result=await invoke<RenderedImage>(command,{bytes,adjustments});
         if(cancelled)return;
-        const image=new Image();image.onload=()=>draw(image,result.previewWidth,result.previewHeight);
+        const image=new Image();image.onload=()=>{draw(image,result.previewWidth,result.previewHeight);reportHistogram();};
         image.src=result.dataUrl;
       }catch(error){if(!cancelled&&!isRawFile(file.name))await fallback();else if(!cancelled)console.error("MotionPro RAW preview failed",error);}
     };
     void render();return()=>{cancelled=true;};
-  },[file,adjustments]);
+  },[file,adjustments,onHistogram]);
   return <canvas ref={canvasRef} role="img" aria-label={alt} className="rendered-preview"/>;
 }
