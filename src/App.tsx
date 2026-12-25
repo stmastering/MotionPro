@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import RenderedPreview from "./RenderedPreview";
 
 type View = "develop" | "library";
 type Adjustments = {
@@ -93,7 +94,7 @@ export default function App() {
           <button className={view === "develop" ? "nav-item active" : "nav-item"} onClick={() => setView("develop")}>Develop</button>
         </nav>
         <div className="top-actions">
-          <span className="prototype-label">WORKSPACE PREVIEW</span>
+          <span className="prototype-label">LIVE PREVIEW</span>
           <button className="quiet-button" onClick={() => setAdjustments(initialAdjustments)}>Reset edits</button>
           <button className="primary-button" onClick={() => inputRef.current?.click()}>＋ Import photo</button>
           <input ref={inputRef} className="visually-hidden" type="file" accept="image/*,.raw,.arw,.cr2,.cr3,.nef,.nrw,.raf,.rw2,.orf,.dng,.pef,.srw" onChange={(event) => chooseFile(event.target.files?.[0])} />
@@ -137,16 +138,16 @@ export default function App() {
               </div>
               <div className="canvas-area">
                 {previewUrl ? (
-                  <div className="image-stage"><img src={previewUrl} alt={file?.name ?? "Selected photograph"} /></div>
+                  <div className="image-stage"><RenderedPreview src={previewUrl} alt={file?.name ?? "Selected photograph"} adjustments={adjustments} /></div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
                     <strong>{file ? "RAW preview is not connected yet" : "Your next great image starts here"}</strong>
-                    <span>{file ? "The file is selected. MotionPro's RAW decode and render service will be connected in the next milestone." : "Import a photo to begin. JPG and PNG can be previewed in this UI prototype."}</span>
+                    <span>{file ? "The file is selected. MotionPro's RAW decode and render service will be connected in the next milestone." : "Import a photo to begin. JPG and PNG are rendered with live adjustments. RAW decoding is the next engine milestone."}</span>
                     <span className="canvas-cta">＋ Choose a photo</span>
                   </button>
                 )}
-                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{previewUrl ? "SOURCE PREVIEW" : "PREVIEW NOT RENDERED"}</span></div>
+                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{previewUrl ? "LIVE RENDER · PREVIEW RESOLUTION" : "PREVIEW NOT RENDERED"}</span></div>
               </div>
               <div className="filmstrip">
                 <div className="filmstrip-heading"><span>FILMSTRIP</span><span>{file ? "1 PHOTO" : "0 PHOTOS"}</span></div>
@@ -156,7 +157,7 @@ export default function App() {
 
             <aside className="adjustments-panel">
               <div className="panel-heading"><div><p className="eyebrow">IMAGE CONTROLS</p><h2>Develop</h2></div><button className="icon-button" onClick={() => setAdjustments(initialAdjustments)} aria-label="Reset adjustments">↺</button></div>
-              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Available when the render engine is connected</div></div>
+              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Live preview · rendered at preview resolution</div></div>
               {groups.map((group) => (
                 <section className="control-group" key={group.title}>
                   <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
@@ -168,7 +169,7 @@ export default function App() {
                   ))}
                 </section>
               ))}
-              <div className="engine-note"><span className="status-dot" /> UI prototype · edits are not yet applied to image pixels</div>
+              <div className="engine-note"><span className="status-dot" /> Live pixel preview · adjustments are non-destructive in this session</div>
             </aside>
           </>
         )}
