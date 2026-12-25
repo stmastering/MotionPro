@@ -4,7 +4,7 @@ mod image_engine;
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![image_engine::render_preview])
+        .invoke_handler(tauri::generate_handler![image_engine::render_preview, image_engine::render_raw_preview])
         .run(tauri::generate_context!())
         .expect("failed to run MotionPro");
 }
