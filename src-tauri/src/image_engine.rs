@@ -121,3 +121,35 @@ pub fn render_raw_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Re
         format: "RAW developed preview",
     })
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawFileMetadata {
+    pub make: String,
+    pub model: String,
+    pub lens: Option<String>,
+    pub iso: Option<u32>,
+    pub captured_at: Option<String>,
+    pub orientation: Option<u16>,
+}
+
+#[tauri::command]
+pub fn read_raw_metadata(bytes: Vec<u8>) -> Result<RawFileMetadata, String> {
+    if bytes.is_empty() {
+        return Err("The selected RAW image is empty.".into());
+    }
+    let source = rawler::rawsource::RawSource::new_from_slice(&bytes);
+    let decoder = rawler::get_decoder(&source)
+        .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
+    let params = rawler::decoders::RawDecodeParams::default();
+    let metadata = decoder.raw_metadata(&source, &params)
+        .map_err(|error| format!("MotionPro could not read RAW metadata: {error}"))?;
+    Ok(RawFileMetadata {
+        make: metadata.make,
+        model: metadata.model,
+        lens: metadata.exif.lens_model,
+        iso: metadata.exif.iso_speed.or_else(|| metadata.exif.iso_speed_ratings.map(u32::from)),
+        captured_at: metadata.exif.date_time_original,
+        orientation: metadata.exif.orientation,
+    })
+}
