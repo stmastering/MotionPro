@@ -12,6 +12,8 @@ const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|s
 export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const rawSessionRef=useRef<{file:File;id:string}|null>(null);
+  const renderQueueRef=useRef<Promise<void>>(Promise.resolve());
+  const renderGenerationRef=useRef(0);
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     let cancelled=false;
@@ -76,7 +78,12 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
         onError(typeof error==="string"?error:error instanceof Error?error.message:"MotionPro could not develop this RAW file.");
       }
     };
-    void render();return()=>{cancelled=true;};
+    const generation=++renderGenerationRef.current;
+    renderQueueRef.current=renderQueueRef.current.catch(()=>undefined).then(async()=>{
+      if(cancelled||generation!==renderGenerationRef.current)return;
+      await render();
+    });
+    return()=>{cancelled=true;};
   },[file,adjustments,onHistogram,onError]);
   return <canvas ref={canvasRef} role="img" aria-label={alt} className="rendered-preview"/>;
 }
