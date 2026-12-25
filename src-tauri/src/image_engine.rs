@@ -16,6 +16,7 @@ pub struct Adjustments {
 pub struct RenderedImage {
     pub data_url: String, pub source_width: u32, pub source_height: u32,
     pub preview_width: u32, pub preview_height: u32, pub format: &'static str,
+    pub session_id: Option<String>,
 }
 fn clamp_channel(value: f32) -> u8 { value.round().clamp(0.0, 255.0) as u8 }
 
@@ -65,7 +66,7 @@ pub struct RawPreviewCache {
 }
 
 struct CachedRawPreview {
-    key: [u8; 32],
+    session_id: String,
     source_width: u32,
     source_height: u32,
     pixels: image::RgbaImage,
@@ -77,20 +78,28 @@ struct CachedRawPreview {
 #[tauri::command]
 pub fn render_raw_preview(
     state: tauri::State<'_, RawPreviewCache>,
-    bytes: Vec<u8>,
+    bytes: Option<Vec<u8>>,
+    session_id: Option<String>,
     adjustments: Adjustments,
 ) -> Result<RenderedImage, String> {
-    if bytes.is_empty() {
-        return Err("The selected RAW image is empty.".into());
-    }
-
-    // Hash source bytes to reuse the expensive camera decode between slider moves.
-    let key: [u8; 32] = Sha256::digest(&bytes).into();
+    // The first request supplies file bytes; subsequent slider updates supply
+    // only the opaque session identifier returned by that first request.
+    let requested_session = if let Some(source_bytes) = bytes.as_ref() {
+        if source_bytes.is_empty() {
+            return Err("The selected RAW image is empty.".into());
+        }
+        let digest = Sha256::digest(source_bytes);
+        digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+    } else {
+        session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
+    };
     let mut cache = state.entry.lock()
         .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
 
-    if cache.as_ref().map(|entry| entry.key) != Some(key) {
-        let source = rawler::rawsource::RawSource::new_from_slice(&bytes);
+    if cache.as_ref().map(|entry| entry.session_id.as_str()) != Some(requested_session.as_str()) {
+        let source_bytes = bytes.as_ref()
+            .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+        let source = rawler::rawsource::RawSource::new_from_slice(source_bytes);
         let decoder = rawler::get_decoder(&source)
             .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
         let params = rawler::decoders::RawDecodeParams::default();
@@ -107,7 +116,7 @@ pub fn render_raw_preview(
         let source_height = decoded.height();
         let pixels = decoded.thumbnail(2000, 2000).to_rgba8();
 
-        *cache = Some(CachedRawPreview { key, source_width, source_height, pixels });
+        *cache = Some(CachedRawPreview { session_id: requested_session.clone(), source_width, source_height, pixels });
     }
 
     // Clone only the bounded preview image, never the original full-size RAW buffer.
@@ -150,7 +159,7 @@ pub fn render_raw_preview(
     Ok(RenderedImage {
         data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
         source_width, source_height, preview_width, preview_height,
-        format: "RAW developed preview",
+        format: "RAW developed preview", session_id: Some(requested_session),
     })
 }
 
