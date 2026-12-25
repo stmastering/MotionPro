@@ -65,11 +65,18 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
         const raw=isRawFile(file.name);
         const existingSession=rawSessionRef.current?.file===file?rawSessionRef.current.id:null;
         const bytes=existingSession?undefined:Array.from(new Uint8Array(await file.arrayBuffer()));
+        // A slider change or file switch may cancel this effect while the file
+        // is being read. Do not start an obsolete native decode afterwards.
+        if(cancelled)return;
         const command=raw?"render_raw_preview":"render_preview";
         const result=await invoke<RenderedImage>(command,{bytes,sessionId:existingSession,adjustments});
         if(raw&&result.sessionId)rawSessionRef.current={file,id:result.sessionId};
         if(cancelled)return;
-        const image=new Image();image.onload=()=>{draw(image,result.previewWidth,result.previewHeight);reportHistogram();};
+        const image=new Image();image.onload=()=>{
+          if(cancelled)return;
+          draw(image,result.previewWidth,result.previewHeight);
+          if(!cancelled)reportHistogram();
+        };
         image.onerror=()=>{if(!cancelled)onError("The image engine returned a preview that could not be displayed.");};
         image.src=result.dataUrl;
       }catch(error){
