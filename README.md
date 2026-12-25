@@ -1,58 +1,31 @@
 # MotionPro
 
-MotionPro is an open-source Windows-first RAW photo editor. The project is
-bootstrapped from the RapidRAW codebase and will evolve toward a focused,
-high-quality photographic workflow with a first-class RAW pipeline.
+MotionPro is a standalone, Windows-first RAW photo editor. It has its own product identity, UI, interaction model, editing workflow and application shell.
 
-## Upstream foundation
+RapidRAW is an upstream technology source used selectively for proven RAW decoding and image-processing capabilities. Its desktop application is **not** the MotionPro product, and building or launching it does not count as a MotionPro release.
 
-The initial UI and application foundation is pinned as a Git submodule. MotionPro
-tracks a maintained integration fork so project-specific decoder and application
-changes can be pinned reproducibly while preserving the original upstream lineage:
+## Repository boundaries
 
-- Original upstream: https://github.com/CyberTimon/RapidRAW
-- MotionPro-maintained integration fork: https://github.com/stmastering/RapidRAW
-- Submodule path: `upstream/RapidRAW`
-- Pinned integration revision: `e3b93572f621a9e4bfef1b87fe1d323732370721`
-- Upstream license: GNU AGPL-3.0
+- `src/`, `src-tauri/`, and root build configuration belong to MotionPro.
+- `upstream/RapidRAW` is a pinned, read-only reference/integration dependency.
+- Do not develop MotionPro features by editing the upstream UI or presenting the upstream app under a new name.
+- Do not change the submodule gitlink without an explicit, reviewed integration decision.
+- Keep upstream license notices and comply with AGPL-3.0 obligations for reused code.
 
-RapidRAW is a GPU-accelerated, non-destructive RAW editor using Rust, Tauri 2,
-React, TypeScript, Zustand and wgpu. MotionPro will preserve upstream notices
-and license obligations for reused code. Do not remove upstream attribution.
+## Product priorities
 
-## Development setup (Windows)
+1. A distinct photo-first Library and Develop experience.
+2. Non-destructive edits, history, presets and a predictable project/catalog model.
+3. High-fidelity RAW rendering, color management and CPU/GPU consistency.
+4. Fast previews, responsive controls and reliable export.
+5. Optional AI tools only after model and weight licensing is verified.
 
-Prerequisites:
-- Windows 10/11 x64
-- Git with submodule support
-- Node.js >= 22.13 and npm
-- Rust stable toolchain (use the upstream toolchain requirements)
-- Visual Studio 2022 Build Tools with C++ workload
-- WebView2 Runtime
+## Current implementation status
 
-Clone with the upstream source:
+The repository currently contains product/architecture documentation, RAW fixture tooling and the pinned upstream dependency. The MotionPro-owned application shell and frontend are **not implemented yet**. The upstream app can be built for engine investigation, but that output is not a MotionPro installer.
 
-```powershell
-git clone --recurse-submodules https://github.com/stmastering/MotionPro.git
-cd MotionPro
-cd upstream/RapidRAW
-npm ci
-npm run start
-```
-
-To produce a Windows x64 release installer, run `powershell -ExecutionPolicy Bypass -File .\\scripts\\build-windows.ps1` from the repository root. See `docs/DEVELOPMENT.md` and `docs/ARCHITECTURE.md` for details.
-
-## Project principles
-
-- Non-destructive editing; never modify source RAW files.
-- CPU reference path and GPU acceleration with wgpu.
-- Reproducible image processing and regression fixtures.
-- Keep upstream code changes small and traceable.
-- Review licenses for every model, weight file, dataset and dependency.
-- AI-assisted contributions must be reviewed, tested and disclosed.
+See [Product scope](docs/PRODUCT_SCOPE.md), [Architecture](docs/ARCHITECTURE.md), and [Development](docs/DEVELOPMENT.md).
 
 ## License
 
-MotionPro is distributed under AGPL-3.0-or-later because it incorporates
-RapidRAW, which is licensed under AGPL-3.0. Third-party components and model
-weights may have separate terms; see `THIRD_PARTY_NOTICES.md`.
+MotionPro is distributed under AGPL-3.0-or-later due to its upstream-derived components. Third-party dependencies, datasets and model weights may have separate terms; see `THIRD_PARTY_NOTICES.md`.

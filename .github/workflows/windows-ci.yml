@@ -11,10 +11,11 @@ on:
     branches: [main, develop]
 
 jobs:
-  build:
+  upstream-compatibility:
+    name: Upstream engine compatibility (not a MotionPro app build)
     runs-on: windows-latest
     steps:
-      - name: Checkout MotionPro and upstream
+      - name: Checkout MotionPro and pinned upstream dependency
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -31,34 +32,22 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Install frontend dependencies
+      - name: Install upstream frontend dependencies
         working-directory: upstream/RapidRAW
         run: npm ci
 
-      - name: Typecheck
+      - name: Upstream frontend typecheck
         working-directory: upstream/RapidRAW
         run: npm run typecheck
 
-      - name: Build frontend
+      - name: Upstream frontend build
         working-directory: upstream/RapidRAW
         run: npm run build
 
-      - name: Check Rust backend
+      - name: Check upstream Rust backend
         working-directory: upstream/RapidRAW/src-tauri
         run: cargo check --locked
 
-      - name: Run Rust tests
+      - name: Run upstream Rust tests
         working-directory: upstream/RapidRAW/src-tauri
         run: cargo test --locked
-
-      - name: Build Windows x64 release
-        shell: pwsh
-        run: ./scripts/build-windows.ps1 -SkipNpmInstall
-
-      - name: Upload Windows release bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: motionpro-windows-x64-release
-          path: upstream/RapidRAW/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/
-          if-no-files-found: error
-          retention-days: 14

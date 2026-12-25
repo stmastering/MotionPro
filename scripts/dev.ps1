@@ -1,19 +1,10 @@
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$Upstream = Join-Path $RepoRoot "upstream/RapidRAW"
+$AppEntry = Join-Path $RepoRoot "src-tauri/tauri.conf.json"
 
-if (-not (Test-Path (Join-Path $Upstream "package.json"))) {
-    git -C $RepoRoot submodule update --init --recursive
+if (-not (Test-Path -LiteralPath $AppEntry)) {
+    throw "MotionPro's own desktop app is not implemented yet. Refusing to launch upstream/RapidRAW as a substitute."
 }
 
-Push-Location $Upstream
-try {
-    if (-not (Test-Path "node_modules")) {
-        npm ci
-    }
-    npm run start
-}
-finally {
-    Pop-Location
-}
+throw "MotionPro root launcher is not wired yet. Implement the root-owned frontend and Tauri host before enabling this command."

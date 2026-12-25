@@ -1,44 +1,42 @@
 # MotionPro architecture
 
-## Baseline
+## Product ownership
 
-The pinned RapidRAW upstream is the initial application baseline. It already
-provides a substantial RAW editing workflow and should be reused rather than
-reimplemented. Its current stack is:
+MotionPro owns the application. The repository root is the future build root:
+- `src/`: MotionPro React/TypeScript UI, components, routes and state.
+- `src-tauri/`: MotionPro Tauri host and Rust application services.
+- `src-tauri/src/engine/`: MotionPro-owned interfaces and adapters for image processing.
+- `upstream/RapidRAW/`: pinned upstream reference/dependency; read-only unless a separately approved integration task explicitly says otherwise.
 
-- Rust 2024 backend with Tauri 2
-- React + TypeScript frontend
-- Zustand state management
-- wgpu for cross-vendor GPU compute
-- WGSL compute shaders
-- RAW decoding through the upstream `rawler` integration
-- ONNX Runtime for selected AI features
+The current repository does not yet contain `src/` or `src-tauri/`. Do not describe the upstream app's build as a MotionPro build.
 
-The first product milestone is Windows x64. Keep the existing wgpu abstraction
-rather than introducing a second Vulkan-only renderer: on Windows wgpu can use
-Vulkan or Direct3D 12 depending on adapter/backend selection. A CPU path remains
-important for correctness and fallback.
+## Layering
 
-## Target module boundaries
+1. **Product UI** — MotionPro visual system, Library/Develop workspace, panels, tools, keyboard commands and accessibility.
+2. **Application state** — catalog selection, active image, non-destructive edit document, history, preferences and jobs.
+3. **Application services** — import, metadata, sidecars, catalog, export and background task orchestration.
+4. **Image engine boundary** — stable MotionPro-owned Rust interfaces for decode, preview, processing graph, color management and export.
+5. **Engine implementations** — reuse selected upstream RapidRAW/rawler/wgpu components where technically and legally appropriate; retain CPU fallback.
 
-- `src-tauri/src/decode`: RAW source decoding, sensor metadata and demosaic.
-- `src-tauri/src/render`: processing graph, color pipeline, preview and GPU.
-- `src-tauri/src/shaders`: WGSL compute kernels.
-- `src-tauri/src/catalog` and `library`: photo indexing and collections.
-- `src-tauri/src/metadata`: EXIF, XMP and sidecars.
-- `src-tauri/src/export`: output transforms and encoding.
-- `src-tauri/src/ai`: optional inference and model lifecycle.
-- `src/components`: editor and library UI.
-- `src/store`: application state.
-- `src/i18n`: localized UI strings.
+React must not implement pixel processing. Keep image algorithms in Rust/WGSL. The UI sends edit parameters and receives preview/render results through typed commands/events.
+
+## Image document
+
+The planned edit document is independent of the source file and records:
+- source identity and metadata;
+- ordered, versioned adjustment parameters;
+- crop/rotation and local adjustment references;
+- history checkpoints;
+- render/profile settings.
+
+Source RAW files remain immutable. Sidecar compatibility is not assumed; any import/migration from upstream formats must be explicit and tested.
 
 ## Engineering rules
 
-1. Preserve non-destructive edits and existing sidecar compatibility.
-2. Keep image processing in Rust/WGSL, not in React.
-3. Treat CPU output as the reference when validating GPU changes.
-4. Add camera-specific RAW fixtures before changing decode behavior.
-5. Measure performance on a documented Windows GPU and driver.
-6. Do not bundle weights until their exact license, source and checksum are recorded.
-7. Avoid a second parallel architecture (e.g. C++/Qt) unless profiling proves a
-   concrete bottleneck that cannot be addressed in the Rust/wgpu stack.
+- Keep upstream pinned; do not casually patch or advance its submodule.
+- No upstream UI imports as the product's top-level application.
+- Define interfaces before coupling MotionPro services to upstream internals.
+- Establish reference images before altering RAW defaults.
+- Compare CPU/GPU outputs for every shared operator.
+- Measure performance on documented Windows hardware and drivers.
+- Audit licenses for dependencies, fixtures, models and weights.
