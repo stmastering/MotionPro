@@ -12,4 +12,5 @@ tauri-build = { version = "2" }
 base64 = "0.22.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }
+rawler = { git = "https://github.com/dnglab/dnglab.git", rev = "70760326b5a4b1bebbf1b65267481462f1a03a32", default-features = false, features = ["crx"] }
 tauri = { version = "2" }
