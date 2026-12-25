@@ -44,7 +44,7 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: Check Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
       - name: Run MotionPro Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
