@@ -5,3 +5,9 @@
 .image-stage .rendered-preview{display:block;max-width:100%;max-height:calc(100vh - 260px);width:auto;height:auto;object-fit:contain;box-shadow:0 18px 55px #0008}
 
 .image-stage .rendered-preview{display:block;max-width:100%;max-height:calc(100vh - 260px);width:auto;height:auto;object-fit:contain;box-shadow:0 18px 55px #0008}
+
+
+.metadata-card { margin: 0 0 16px; padding: 12px; border: 1px solid #303238; border-radius: 8px; background: #202126; font-size: 11px; }
+.metadata-card .histogram-top { margin-bottom: 10px; }
+.metadata-line { display: flex; justify-content: space-between; gap: 12px; padding-top: 7px; color: #9a9ba3; }
+.metadata-line span:last-child { color: #e6e6e8; text-align: right; }
