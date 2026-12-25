@@ -120,6 +120,9 @@ fn render_working_preview(
     adjustments: Adjustments,
 ) -> image::RgbaImage {
     use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
+    let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source, adjustments).ok();
+    let gpu_used = gpu_adjusted.is_some();
+    let processed = gpu_adjusted.as_ref().unwrap_or(source);
     let output = OutputTransform::srgb(true);
     let exposure = 2.0_f32.powf(adjustments.exposure.clamp(-10.0, 10.0));
     let contrast = (1.0 + adjustments.contrast / 100.0).clamp(0.05, 4.0);
@@ -129,21 +132,22 @@ fn render_working_preview(
     let blacks = adjustments.blacks / 100.0;
     let temperature = (adjustments.temperature / 100.0 * 0.35).exp();
     let tint = (adjustments.tint / 100.0 * 0.25).exp();
-    let mut rendered = image::RgbaImage::new(source.width(), source.height());
+    let mut rendered = image::RgbaImage::new(processed.width(), processed.height());
 
-    for (input, pixel) in source.pixels().zip(rendered.pixels_mut()) {
+    for (input, pixel) in processed.pixels().zip(rendered.pixels_mut()) {
         let mut rgb = [input[0], input[1], input[2]];
-        let luma = luminance(&rgb).max(0.0);
-        let shadow_weight = (1.0 - luma.clamp(0.0, 1.0)).powi(2);
-        let highlight_weight = luma.clamp(0.0, 1.0).powi(2);
-        let tonal = shadows * shadow_weight * 0.18
-            + highlights * highlight_weight * 0.18
-            + whites * highlight_weight * 0.08
-            + blacks * shadow_weight * 0.08;
-
-        rgb[0] = ((rgb[0] * exposure - 0.18) * contrast + 0.18 + tonal) * temperature;
-        rgb[1] = ((rgb[1] * exposure - 0.18) * contrast + 0.18 + tonal) / tint;
-        rgb[2] = ((rgb[2] * exposure - 0.18) * contrast + 0.18 + tonal) / temperature;
+        if !gpu_used {
+            let luma = luminance(&rgb).max(0.0);
+            let shadow_weight = (1.0 - luma.clamp(0.0, 1.0)).powi(2);
+            let highlight_weight = luma.clamp(0.0, 1.0).powi(2);
+            let tonal = shadows * shadow_weight * 0.18
+                + highlights * highlight_weight * 0.18
+                + whites * highlight_weight * 0.08
+                + blacks * shadow_weight * 0.08;
+            rgb[0] = ((rgb[0] * exposure - 0.18) * contrast + 0.18 + tonal) * temperature;
+            rgb[1] = ((rgb[1] * exposure - 0.18) * contrast + 0.18 + tonal) / tint;
+            rgb[2] = ((rgb[2] * exposure - 0.18) * contrast + 0.18 + tonal) / temperature;
+        }
 
         let encoded_working = rgb.map(|channel| TransferCurve::SRGB.encode(channel.max(0.0)));
         let srgb = output.apply_srgb_encoded(encoded_working);
