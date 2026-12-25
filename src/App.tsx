@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import RenderedPreview from "./RenderedPreview";
 
 type View = "develop" | "library";
 const isRawFile = (name: string) => /\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
+type RawFileMetadata = { make: string; model: string; lens: string | null; iso: number | null; capturedAt: string | null; orientation: number | null };
 type Adjustments = {
   exposure: number;
   contrast: number;
@@ -49,6 +51,7 @@ export default function App() {
   const [view, setView] = useState<View>("develop");
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [rawMetadata, setRawMetadata] = useState<RawFileMetadata | null>(null);
   const [adjustments, setAdjustments] = useState(initialAdjustments);
   const [expanded, setExpanded] = useState(["LIGHT", "COLOR"]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -64,6 +67,17 @@ export default function App() {
   }, [file]);
 
   const hasPreview = Boolean(previewUrl) || Boolean(file && isRawFile(file.name));
+
+  useEffect(() => {
+    let cancelled = false;
+    setRawMetadata(null);
+    if (!file || !isRawFile(file.name)) return;
+    void file.arrayBuffer().then((buffer) =>
+      invoke<RawFileMetadata>("read_raw_metadata", { bytes: Array.from(new Uint8Array(buffer)) })
+    ).then((metadata) => { if (!cancelled) setRawMetadata(metadata); })
+      .catch((error) => console.error("MotionPro RAW metadata failed", error));
+    return () => { cancelled = true; };
+  }, [file]);
 
   const fileSize = useMemo(() => {
     if (!file) return "";
@@ -160,6 +174,12 @@ export default function App() {
 
             <aside className="adjustments-panel">
               <div className="panel-heading"><div><p className="eyebrow">IMAGE CONTROLS</p><h2>Develop</h2></div><button className="icon-button" onClick={() => setAdjustments(initialAdjustments)} aria-label="Reset adjustments">↺</button></div>
+              {rawMetadata && <div className="metadata-card">
+                <div className="histogram-top"><span>CAMERA</span><span>{rawMetadata.make} {rawMetadata.model}</span></div>
+                <div className="metadata-line"><span>Lens</span><span>{rawMetadata.lens ?? "—"}</span></div>
+                <div className="metadata-line"><span>ISO</span><span>{rawMetadata.iso ?? "—"}</span></div>
+                <div className="metadata-line"><span>Captured</span><span>{rawMetadata.capturedAt ?? "—"}</span></div>
+              </div>}
               <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Rust CPU render · preview resolution</div></div>
               {groups.map((group) => (
                 <section className="control-group" key={group.title}>
