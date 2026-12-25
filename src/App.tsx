@@ -53,6 +53,7 @@ export default function App() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rawMetadata, setRawMetadata] = useState<RawFileMetadata | null>(null);
   const [histogram, setHistogram] = useState<number[]>([]);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [adjustments, setAdjustments] = useState(initialAdjustments);
   const [expanded, setExpanded] = useState(["LIGHT", "COLOR"]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -156,7 +157,7 @@ export default function App() {
               </div>
               <div className="canvas-area">
                 {hasPreview ? (
-                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} onHistogram={setHistogram} />}</div>
+                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} onHistogram={setHistogram} onError={setPreviewError} />}</div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
@@ -165,7 +166,8 @@ export default function App() {
                     <span className="canvas-cta">＋ Choose a photo</span>
                   </button>
                 )}
-                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{hasPreview ? "LIVE RENDER · PREVIEW RESOLUTION" : "PREVIEW NOT RENDERED"}</span></div>
+                {previewError && <div className="preview-error" role="alert"><strong>Preview unavailable</strong><span>{previewError}</span></div>}
+                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{previewError ? "RENDER FAILED" : hasPreview ? "LIVE RENDER · PREVIEW RESOLUTION" : "PREVIEW NOT RENDERED"}</span></div>
               </div>
               <div className="filmstrip">
                 <div className="filmstrip-heading"><span>FILMSTRIP</span><span>{file ? "1 PHOTO" : "0 PHOTOS"}</span></div>
