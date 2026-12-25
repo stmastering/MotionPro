@@ -48,7 +48,7 @@ export default function RenderedPreview({file,alt,adjustments}:Props) {
       try{
         const bytes=Array.from(new Uint8Array(await file.arrayBuffer()));
         const command=isRawFile(file.name)?"render_raw_preview":"render_preview";
-        const result=await invoke<RenderedImage>(command,isRawFile(file.name)?{bytes}:{bytes,adjustments});
+        const result=await invoke<RenderedImage>(command,{bytes,adjustments});
         if(cancelled)return;
         const image=new Image();image.onload=()=>draw(image,result.previewWidth,result.previewHeight);
         image.src=result.dataUrl;
