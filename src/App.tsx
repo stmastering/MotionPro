@@ -1,0 +1,179 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type View = "develop" | "library";
+type Adjustments = {
+  exposure: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
+  whites: number;
+  blacks: number;
+  temperature: number;
+  tint: number;
+};
+
+const initialAdjustments: Adjustments = {
+  exposure: 0,
+  contrast: 0,
+  highlights: 0,
+  shadows: 0,
+  whites: 0,
+  blacks: 0,
+  temperature: 0,
+  tint: 0,
+};
+
+const groups: { title: string; controls: { key: keyof Adjustments; label: string; min: number; max: number; step: number }[] }[] = [
+  { title: "LIGHT", controls: [
+    { key: "exposure", label: "Exposure", min: -5, max: 5, step: 0.01 },
+    { key: "contrast", label: "Contrast", min: -100, max: 100, step: 1 },
+    { key: "highlights", label: "Highlights", min: -100, max: 100, step: 1 },
+    { key: "shadows", label: "Shadows", min: -100, max: 100, step: 1 },
+    { key: "whites", label: "Whites", min: -100, max: 100, step: 1 },
+    { key: "blacks", label: "Blacks", min: -100, max: 100, step: 1 },
+  ]},
+  { title: "COLOR", controls: [
+    { key: "temperature", label: "Temperature", min: -100, max: 100, step: 1 },
+    { key: "tint", label: "Tint", min: -100, max: 100, step: 1 },
+  ]},
+];
+
+function formatValue(key: keyof Adjustments, value: number) {
+  if (key === "exposure") return `${value > 0 ? "+" : ""}${value.toFixed(2)} EV`;
+  return `${value > 0 ? "+" : ""}${Math.round(value)}`;
+}
+
+export default function App() {
+  const [view, setView] = useState<View>("develop");
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [adjustments, setAdjustments] = useState(initialAdjustments);
+  const [expanded, setExpanded] = useState(["LIGHT", "COLOR"]);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const fileSize = useMemo(() => {
+    if (!file) return "";
+    return file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+  }, [file]);
+
+  function chooseFile(next: File | undefined) {
+    if (!next) return;
+    setFile(next);
+    setView("develop");
+  }
+
+  function update(key: keyof Adjustments, value: number) {
+    setAdjustments((current) => ({ ...current, [key]: value }));
+  }
+
+  function toggleGroup(title: string) {
+    setExpanded((current) => current.includes(title)
+      ? current.filter((item) => item !== title)
+      : [...current, title]);
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark">M</span><span>motion<span className="brand-light">pro</span></span></div>
+        <nav className="main-nav" aria-label="Main navigation">
+          <button className={view === "library" ? "nav-item active" : "nav-item"} onClick={() => setView("library")}>Library</button>
+          <button className={view === "develop" ? "nav-item active" : "nav-item"} onClick={() => setView("develop")}>Develop</button>
+        </nav>
+        <div className="top-actions">
+          <span className="prototype-label">WORKSPACE PREVIEW</span>
+          <button className="quiet-button" onClick={() => setAdjustments(initialAdjustments)}>Reset edits</button>
+          <button className="primary-button" onClick={() => inputRef.current?.click()}>＋ Import photo</button>
+          <input ref={inputRef} className="visually-hidden" type="file" accept="image/*,.raw,.arw,.cr2,.cr3,.nef,.nrw,.raf,.rw2,.orf,.dng,.pef,.srw" onChange={(event) => chooseFile(event.target.files?.[0])} />
+        </div>
+      </header>
+
+      <div className="workspace">
+        <aside className="left-rail">
+          <button className="rail-button selected" aria-label="Photos">▧</button>
+          <button className="rail-button" aria-label="Albums">▤</button>
+          <button className="rail-button" aria-label="Folders">▱</button>
+          <div className="rail-spacer" />
+          <button className="rail-button" aria-label="Settings">⚙</button>
+        </aside>
+
+        {view === "library" ? (
+          <section className="library-view">
+            <div className="section-heading">
+              <div><p className="eyebrow">YOUR WORKSPACE</p><h1>Library</h1><p className="muted">A focused home for your photography.</p></div>
+              <button className="primary-button" onClick={() => inputRef.current?.click()}>＋ Import photos</button>
+            </div>
+            {file ? (
+              <button className="library-file" onClick={() => setView("develop")}>
+                <span className="file-thumb">{previewUrl ? <img src={previewUrl} alt="" /> : "RAW"}</span>
+                <span><strong>{file.name}</strong><small>{fileSize} · Recently imported</small></span>
+                <span className="file-open">Open →</span>
+              </button>
+            ) : (
+              <button className="empty-library" onClick={() => inputRef.current?.click()}>
+                <span className="empty-icon">＋</span><strong>Bring your photos into MotionPro</strong>
+                <span>Choose an image to start building your library.</span>
+              </button>
+            )}
+          </section>
+        ) : (
+          <>
+            <section className="editor-column">
+              <div className="editor-toolbar">
+                <div className="breadcrumbs"><span>Library</span><span className="crumb-separator">/</span><strong>{file?.name ?? "Untitled session"}</strong></div>
+                <div className="canvas-actions"><span className="zoom-label">FIT</span><button className="icon-button" aria-label="Zoom out">−</button><button className="icon-button" aria-label="Zoom in">＋</button><span className="toolbar-divider" /><button className="icon-button" aria-label="Compare">◫</button></div>
+              </div>
+              <div className="canvas-area">
+                {previewUrl ? (
+                  <div className="image-stage"><img src={previewUrl} alt={file?.name ?? "Selected photograph"} /></div>
+                ) : (
+                  <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
+                    <span className="canvas-glyph">◈</span>
+                    <strong>{file ? "RAW preview is not connected yet" : "Your next great image starts here"}</strong>
+                    <span>{file ? "The file is selected. MotionPro's RAW decode and render service will be connected in the next milestone." : "Import a photo to begin. JPG and PNG can be previewed in this UI prototype."}</span>
+                    <span className="canvas-cta">＋ Choose a photo</span>
+                  </button>
+                )}
+                <div className="canvas-footer"><span>{file ? file.name : "NO IMAGE SELECTED"}</span><span>{previewUrl ? "SOURCE PREVIEW" : "PREVIEW NOT RENDERED"}</span></div>
+              </div>
+              <div className="filmstrip">
+                <div className="filmstrip-heading"><span>FILMSTRIP</span><span>{file ? "1 PHOTO" : "0 PHOTOS"}</span></div>
+                {file ? <button className="film-item active" onClick={() => setView("develop")}><span className="film-thumb">{previewUrl ? <img src={previewUrl} alt="" /> : "RAW"}</span><small>{file.name}</small></button> : <div className="film-empty">Imported photos will appear here.</div>}
+              </div>
+            </section>
+
+            <aside className="adjustments-panel">
+              <div className="panel-heading"><div><p className="eyebrow">IMAGE CONTROLS</p><h2>Develop</h2></div><button className="icon-button" onClick={() => setAdjustments(initialAdjustments)} aria-label="Reset adjustments">↺</button></div>
+              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Available when the render engine is connected</div></div>
+              {groups.map((group) => (
+                <section className="control-group" key={group.title}>
+                  <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
+                  {expanded.includes(group.title) && group.controls.map((control) => (
+                    <label className="slider-control" key={control.key}>
+                      <span className="slider-label"><span>{control.label}</span><output>{formatValue(control.key, adjustments[control.key])}</output></span>
+                      <input type="range" min={control.min} max={control.max} step={control.step} value={adjustments[control.key]} onChange={(event) => update(control.key, Number(event.target.value))} />
+                    </label>
+                  ))}
+                </section>
+              ))}
+              <div className="engine-note"><span className="status-dot" /> UI prototype · edits are not yet applied to image pixels</div>
+            </aside>
+          </>
+        )}
+      </div>
+      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: NOT CONNECTED</span></footer>
+    </main>
+  );
+}

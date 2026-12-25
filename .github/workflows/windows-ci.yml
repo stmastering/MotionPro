@@ -11,6 +11,29 @@ on:
     branches: [main, develop]
 
 jobs:
+  motionpro-ui:
+    name: MotionPro-owned frontend
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro and pinned upstream dependency
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+
+      - name: Install MotionPro frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck MotionPro frontend
+        run: npm run typecheck
+
+      - name: Build MotionPro frontend
+        run: npm run build
+
   upstream-compatibility:
     name: Upstream engine compatibility (not a MotionPro app build)
     runs-on: windows-latest
