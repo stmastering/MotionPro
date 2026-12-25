@@ -11,3 +11,6 @@
 .metadata-card .histogram-top { margin-bottom: 10px; }
 .metadata-line { display: flex; justify-content: space-between; gap: 12px; padding-top: 7px; color: #9a9ba3; }
 .metadata-line span:last-child { color: #e6e6e8; text-align: right; }
+
+.histogram-bars { height: 72px; display: flex; align-items: end; gap: 2px; padding: 8px 4px 2px; overflow: hidden; }
+.histogram-bars span { flex: 1 1 0; min-width: 1px; border-radius: 2px 2px 0 0; background: #8d929c; opacity: .85; }
