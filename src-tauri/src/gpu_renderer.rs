@@ -138,12 +138,13 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
     let (tx, rx) = std::sync::mpsc::channel();
     slice.map_async(wgpu::MapMode::Read, move |result| { let _ = tx.send(result); });
     state.device.poll(wgpu::PollType::Wait {
-        submission_index: Some(submission), timeout: Some(Duration::from_secs(30)),
+        submission_index: submission, timeout: Some(Duration::from_secs(30)),
     }).map_err(|e| format!("GPU preview wait failed: {e}"))?;
     rx.recv_timeout(Duration::from_secs(30))
         .map_err(|e| format!("GPU preview readback timed out: {e}"))?
         .map_err(|e| format!("GPU preview readback failed: {e}"))?;
-    let mapped = slice.get_mapped_range();
+    let mapped = slice.get_mapped_range()
+        .map_err(|e| format!("GPU preview buffer mapping failed: {e}"))?;
     let values: &[f32] = bytemuck::cast_slice(&mapped);
     let mut rgb = Vec::with_capacity(count * 3);
     for p in values.chunks_exact(4) { rgb.extend_from_slice(&p[..3]); }
