@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod image_engine;
+
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![image_engine::render_preview])
         .run(tauri::generate_context!())
         .expect("failed to run MotionPro");
 }

@@ -138,7 +138,7 @@ export default function App() {
               </div>
               <div className="canvas-area">
                 {previewUrl ? (
-                  <div className="image-stage"><RenderedPreview src={previewUrl} alt={file?.name ?? "Selected photograph"} adjustments={adjustments} /></div>
+                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} />}</div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
@@ -157,7 +157,7 @@ export default function App() {
 
             <aside className="adjustments-panel">
               <div className="panel-heading"><div><p className="eyebrow">IMAGE CONTROLS</p><h2>Develop</h2></div><button className="icon-button" onClick={() => setAdjustments(initialAdjustments)} aria-label="Reset adjustments">↺</button></div>
-              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Live preview · rendered at preview resolution</div></div>
+              <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div><div className="histogram-empty">Rust CPU render · preview resolution</div></div>
               {groups.map((group) => (
                 <section className="control-group" key={group.title}>
                   <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
@@ -169,12 +169,12 @@ export default function App() {
                   ))}
                 </section>
               ))}
-              <div className="engine-note"><span className="status-dot" /> Live pixel preview · adjustments are non-destructive in this session</div>
+              <div className="engine-note"><span className="status-dot" /> MotionPro Rust image engine · non-destructive preview</div>
             </aside>
           </>
         )}
       </div>
-      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: NOT CONNECTED</span></footer>
+      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: CPU PREVIEW</span></footer>
     </main>
   );
 }
