@@ -114,26 +114,6 @@ impl RawPreviewCacheState {
     }
 }
 
-/// Convert the decoder's sRGB preview into RapidRAW's linear Rec.2020 working
-/// space. Subsequent Develop operations therefore work on linear float pixels.
-fn to_linear_working_preview(source: &DynamicImage) -> image::Rgb32FImage {
-    use crate::render::color_space::{srgb_decode, srgb_to_working};
-    let matrix = srgb_to_working();
-    let mut image = source.to_rgb32f();
-    for pixel in image.pixels_mut() {
-        let linear = glam::Vec3::new(
-            srgb_decode(pixel[0]),
-            srgb_decode(pixel[1]),
-            srgb_decode(pixel[2]),
-        );
-        let working = matrix * linear;
-        pixel[0] = working.x;
-        pixel[1] = working.y;
-        pixel[2] = working.z;
-    }
-    image
-}
-
 /// Apply Develop settings in linear Rec.2020 and convert to sRGB for preview.
 fn render_working_preview(
     source: &image::Rgb32FImage,
