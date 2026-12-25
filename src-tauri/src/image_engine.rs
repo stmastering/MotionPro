@@ -54,7 +54,7 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
         .map_err(|error| format!("MotionPro could not encode the preview: {error}"))?;
     Ok(RenderedImage {
         data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
-        source_width, source_height, preview_width, preview_height, format: "PNG preview",
+        source_width, source_height, preview_width, preview_height, format: "PNG preview", session_id: None,
     })
 }
 
