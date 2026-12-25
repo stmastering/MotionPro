@@ -54,3 +54,48 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
         source_width, source_height, preview_width, preview_height, format: "PNG preview",
     })
 }
+
+
+/// Decode and develop a camera RAW file through the pinned Rawler engine.
+/// The returned preview is rendered to sRGB by Rawler before MotionPro's
+/// non-destructive adjustment stage is applied.
+#[tauri::command]
+pub fn render_raw_preview(bytes: Vec<u8>) -> Result<RenderedImage, String> {
+    if bytes.is_empty() {
+        return Err("The selected RAW image is empty.".into());
+    }
+
+    let source = rawler::rawsource::RawSource::new_from_slice(&bytes);
+    let decoder = rawler::get_decoder(&source)
+        .map_err(|error| format!("MotionPro could not identify this RAW file: {error}"))?;
+    let params = rawler::decoders::RawDecodeParams::default();
+    let raw_image = decoder.raw_image(&source, &params, false)
+        .map_err(|error| format!("MotionPro could not decode this RAW file: {error}"))?;
+    let developed = rawler::imgop::render::render(
+        raw_image,
+        &rawler::imgop::render::RenderOptions::default(),
+    )
+    .map_err(|error| format!("MotionPro could not develop this RAW file: {error}"))?;
+
+    let decoded = developed.to_dynamic_image()
+        .ok_or_else(|| "The RAW engine returned an unsupported preview format.".to_string())?;
+    let source_width = decoded.width();
+    let source_height = decoded.height();
+    let preview = decoded.thumbnail(2000, 2000).to_rgba8();
+    let preview_width = preview.width();
+    let preview_height = preview.height();
+
+    let mut encoded = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(preview)
+        .write_to(&mut encoded, ImageFormat::Png)
+        .map_err(|error| format!("MotionPro could not encode the RAW preview: {error}"))?;
+
+    Ok(RenderedImage {
+        data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
+        source_width,
+        source_height,
+        preview_width,
+        preview_height,
+        format: "RAW developed preview",
+    })
+}
