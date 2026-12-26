@@ -407,3 +407,56 @@ mod adjustment_validation_tests {
         assert!(value.validate().is_err());
     }
 }
+
+/// Render a standard image directly to RapidRAW's native WGPU window surface.
+/// Returns dimensions only; no pixel buffer is copied back to the CPU.
+#[tauri::command]
+pub fn render_image_to_display(
+    app_handle: tauri::AppHandle,
+    bytes: Vec<u8>,
+    adjustments: Adjustments,
+) -> Result<RenderedImage, String> {
+    let adjustments = adjustments.validate()?;
+    if bytes.is_empty() {
+        return Err("The selected image is empty.".into());
+    }
+    let decoded = image::load_from_memory(&bytes)
+        .map_err(|error| format!("MotionPro could not decode this image: {error}"))?;
+    let source_width = decoded.width();
+    let source_height = decoded.height();
+    let preview_source = decoded.thumbnail(2000, 2000);
+    let preview_width = preview_source.width();
+    let preview_height = preview_source.height();
+    let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+        "motionpro.image",
+        &bytes,
+    );
+    let rapidraw_adjustments = serde_json::json!({
+        "activeTools": { "basic": true, "whiteBalance": true },
+        "exposure": adjustments.exposure,
+        "contrast": adjustments.contrast,
+        "highlights": adjustments.highlights,
+        "shadows": adjustments.shadows,
+        "whites": adjustments.whites,
+        "blacks": adjustments.blacks,
+        "temperature": adjustments.temperature,
+        "tint": adjustments.tint
+    });
+    rapidraw_engine::motionpro_engine::render_preview_to_display(
+        &app_handle,
+        &preview_source,
+        "motionpro.image",
+        &rapidraw_adjustments,
+        false,
+        as_shot,
+    )?;
+
+    Ok(RenderedImage {
+        source_width,
+        source_height,
+        preview_width,
+        preview_height,
+        format: "Native WGPU display",
+        session_id: None,
+    })
+}
