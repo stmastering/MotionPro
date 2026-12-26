@@ -19,6 +19,17 @@ const decodePreviewResponse=(payload:ArrayBuffer)=>{
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 const displayPath="motionpro.image";
+const syncNativeDisplayBounds=(canvas:HTMLCanvasElement)=>{
+  const imageRect=canvas.getBoundingClientRect();
+  const stageRect=canvas.parentElement?.parentElement?.getBoundingClientRect()??imageRect;
+  const dpr=window.devicePixelRatio||1;
+  return invoke<boolean>("update_embedded_display_transform",{payload:{
+    path:displayPath,windowWidth:Math.max(window.innerWidth*dpr,1),windowHeight:Math.max(window.innerHeight*dpr,1),
+    x:imageRect.left*dpr,y:imageRect.top*dpr,width:Math.max(imageRect.width*dpr,1),height:Math.max(imageRect.height*dpr,1),
+    clipX:stageRect.left*dpr,clipY:stageRect.top*dpr,clipWidth:Math.max(stageRect.width*dpr,1),clipHeight:Math.max(stageRect.height*dpr,1),
+    bgPrimary:[0.09,0.10,0.11,1],bgSecondary:[0.09,0.10,0.11,1]
+  }}).catch(()=>false);
+};
 const hideNativeDisplay=()=>{
   const dpr=window.devicePixelRatio||1;
   return invoke<boolean>("update_embedded_display_transform",{payload:{
@@ -35,10 +46,21 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
   const sourceBytesRef=useRef<{file:File;bytes:number[]}|null>(null);
   const renderQueueRef=useRef<Promise<void>>(Promise.resolve());
   const renderGenerationRef=useRef(0);
+  const nativeDisplayActiveRef=useRef(false);
 
   // The native surface outlives this React component; hide it when leaving Develop.
-  useEffect(()=>()=>{ void hideNativeDisplay(); },[]);
-  useEffect(()=>{ if(isRawFile(file.name)) void hideNativeDisplay(); },[file]);
+  useEffect(()=>()=>{ nativeDisplayActiveRef.current=false; void hideNativeDisplay(); },[]);
+  useEffect(()=>{ if(isRawFile(file.name)){ nativeDisplayActiveRef.current=false; void hideNativeDisplay(); } },[file]);
+  useEffect(()=>{
+    const canvas=canvasRef.current;
+    if(!canvas)return;
+    const sync=()=>{ if(nativeDisplayActiveRef.current) void syncNativeDisplayBounds(canvas); };
+    const observer=new ResizeObserver(sync);
+    const stage=canvas.parentElement?.parentElement??canvas;
+    observer.observe(stage);
+    window.addEventListener("resize",sync);
+    return()=>{ observer.disconnect(); window.removeEventListener("resize",sync); };
+  },[]);
 
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
@@ -112,27 +134,17 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
             if(cancelled)return;
             canvas.width=Math.max(1,native.previewWidth);
             canvas.height=Math.max(1,native.previewHeight);
-            const imageRect=canvas.getBoundingClientRect();
-            const stageRect=canvas.parentElement?.parentElement?.getBoundingClientRect()??imageRect;
-            const dpr=window.devicePixelRatio||1;
-            const updated=await invoke<boolean>("update_embedded_display_transform",{payload:{
-              path:displayPath,
-              windowWidth:Math.max(window.innerWidth*dpr,1),
-              windowHeight:Math.max(window.innerHeight*dpr,1),
-              x:imageRect.left*dpr,y:imageRect.top*dpr,
-              width:Math.max(imageRect.width*dpr,1),height:Math.max(imageRect.height*dpr,1),
-              clipX:stageRect.left*dpr,clipY:stageRect.top*dpr,
-              clipWidth:Math.max(stageRect.width*dpr,1),clipHeight:Math.max(stageRect.height*dpr,1),
-              bgPrimary:[0.09,0.10,0.11,1],bgSecondary:[0.09,0.10,0.11,1]
-            }});
+            nativeDisplayActiveRef.current=true;
+            const updated=await syncNativeDisplayBounds(canvas);
             if(!updated)throw new Error("RapidRAW native display could not present the preview.");
-            if(cancelled){void hideNativeDisplay();return;}
+            if(cancelled){nativeDisplayActiveRef.current=false;void hideNativeDisplay();return;}
             canvas.style.opacity="0";
             onHistogram([]);
             return;
           }catch(nativeError){
             if(cancelled)return;
             canvas.style.opacity="1";
+            nativeDisplayActiveRef.current=false;
             await hideNativeDisplay();
             console.warn("RapidRAW native display unavailable; using IPC preview:",nativeError);
           }
