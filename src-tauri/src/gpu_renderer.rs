@@ -1,5 +1,6 @@
 //! MotionPro GPU develop stage with a CPU fallback in the caller.
-use std::sync::OnceLock;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use bytemuck::{Pod, Zeroable};
 use image::Rgb32FImage;
@@ -8,6 +9,7 @@ use crate::image_engine::Adjustments;
 
 const SHADER: &str = include_str!("shaders/develop.wgsl");
 const WORKGROUP_SIZE: u32 = 64;
+const SOURCE_CACHE_MAX_BYTES: u64 = 128 * 1024 * 1024;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -17,6 +19,40 @@ struct Params {
     whites: f32, blacks: f32, temperature: f32, tint: f32,
     padding: [f32; 2],
 }
+
+#[derive(Default)]
+struct SourceBufferCache {
+    entries: HashMap<String, Arc<wgpu::Buffer>>,
+    lru: VecDeque<String>,
+    total_bytes: u64,
+}
+
+impl SourceBufferCache {
+    fn get(&mut self, key: &str) -> Option<Arc<wgpu::Buffer>> {
+        let buffer = self.entries.get(key)?.clone();
+        self.lru.retain(|candidate| candidate != key);
+        self.lru.push_back(key.to_owned());
+        Some(buffer)
+    }
+
+    fn insert(&mut self, key: String, buffer: Arc<wgpu::Buffer>, size: u64) {
+        if let Some(previous) = self.entries.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(previous.size());
+        }
+        self.total_bytes = self.total_bytes.saturating_add(size);
+        self.entries.insert(key.clone(), buffer);
+        self.lru.retain(|candidate| candidate != &key);
+        self.lru.push_back(key);
+
+        while self.total_bytes > SOURCE_CACHE_MAX_BYTES {
+            let Some(oldest) = self.lru.pop_front() else { break };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.size());
+            }
+        }
+    }
+}
+
 struct GpuState {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -25,7 +61,45 @@ struct GpuState {
     max_storage_buffer_binding_size: u64,
     max_buffer_size: u64,
     max_compute_workgroups_per_dimension: u32,
+    source_buffers: Mutex<SourceBufferCache>,
 }
+
+impl GpuState {
+    fn source_buffer(
+        &self,
+        cache_key: &str,
+        source: &Rgb32FImage,
+        count: usize,
+        buffer_size: u64,
+    ) -> Arc<wgpu::Buffer> {
+        if let Ok(mut cache) = self.source_buffers.lock() {
+            if let Some(buffer) = cache.get(cache_key) {
+                return buffer;
+            }
+        }
+
+        let mut rgba = Vec::with_capacity(count * 4);
+        for pixel in source.pixels() {
+            rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 1.0]);
+        }
+        let uploaded = Arc::new(self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("MotionPro Cached Develop Source"),
+            contents: bytemuck::cast_slice(&rgba),
+            usage: wgpu::BufferUsages::STORAGE,
+        }));
+
+        if buffer_size <= SOURCE_CACHE_MAX_BYTES {
+            if let Ok(mut cache) = self.source_buffers.lock() {
+                if let Some(existing) = cache.get(cache_key) {
+                    return existing;
+                }
+                cache.insert(cache_key.to_owned(), Arc::clone(&uploaded), buffer_size);
+            }
+        }
+        uploaded
+    }
+}
+
 static GPU: OnceLock<Result<GpuState, String>> = OnceLock::new();
 
 fn initialize() -> Result<GpuState, String> {
@@ -78,10 +152,15 @@ fn initialize() -> Result<GpuState, String> {
         max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size as u64,
         max_buffer_size: limits.max_buffer_size,
         max_compute_workgroups_per_dimension: limits.max_compute_workgroups_per_dimension,
+        source_buffers: Mutex::new(SourceBufferCache::default()),
     })
 }
 
-pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Result<Rgb32FImage, String> {
+pub fn apply_adjustments(
+    source: &Rgb32FImage,
+    adjustments: Adjustments,
+    cache_key: &str,
+) -> Result<Rgb32FImage, String> {
     let width = source.width();
     let height = source.height();
     let count = (width as usize).checked_mul(height as usize)
@@ -99,9 +178,9 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
     if buffer_size > state.max_storage_buffer_binding_size || buffer_size > state.max_buffer_size {
         return Err("Image exceeds the GPU storage-buffer limits".into());
     }
-    let mut rgba = Vec::with_capacity(count * 4);
-    for p in source.pixels() { rgba.extend_from_slice(&[p[0], p[1], p[2], 1.0]); }
 
+    // Keep the decoded RAW source resident on the GPU while the user moves sliders.
+    let input = state.source_buffer(cache_key, source, count, buffer_size);
     let params = Params {
         width, height,
         exposure: 2.0_f32.powf(adjustments.exposure.clamp(-10.0, 10.0)),
@@ -114,17 +193,12 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
         tint: (adjustments.tint / 100.0 * 0.25).exp(),
         padding: [0.0; 2],
     };
-    let input = state.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("MotionPro Develop Input"), contents: bytemuck::cast_slice(&rgba),
-        usage: wgpu::BufferUsages::STORAGE,
-    });
-    let size = (count * 4 * std::mem::size_of::<f32>()) as u64;
     let output = state.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("MotionPro Develop Output"), size,
+        label: Some("MotionPro Develop Output"), size: buffer_size,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false,
     });
     let readback = state.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("MotionPro Develop Readback"), size,
+        label: Some("MotionPro Develop Readback"), size: buffer_size,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false,
     });
     let uniform = state.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -146,7 +220,7 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
         pass.set_bind_group(0, &bind_group, &[]);
         pass.dispatch_workgroups(workgroups, 1, 1);
     }
-    encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, size);
+    encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, buffer_size);
     let submission = state.queue.submit(Some(encoder.finish()));
     let slice = readback.slice(..);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -161,7 +235,7 @@ pub fn apply_adjustments(source: &Rgb32FImage, adjustments: Adjustments) -> Resu
         .map_err(|e| format!("GPU preview buffer mapping failed: {e}"))?;
     let values: &[f32] = bytemuck::cast_slice(&mapped);
     let mut rgb = Vec::with_capacity(count * 3);
-    for p in values.chunks_exact(4) { rgb.extend_from_slice(&p[..3]); }
+    for pixel in values.chunks_exact(4) { rgb.extend_from_slice(&pixel[..3]); }
     drop(mapped);
     readback.unmap();
     Rgb32FImage::from_raw(width, height, rgb)

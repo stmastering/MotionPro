@@ -1,8 +1,20 @@
 name: Embedded RAW Engine Compatibility
 
-# This expensive integration check is intentionally manual.
-# Native CI already runs cargo test for every relevant MotionPro change.
 on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - "upstream/RapidRAW"
+      - ".gitmodules"
+      - ".github/workflows/upstream-compatibility.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "src-tauri/**"
+      - "upstream/RapidRAW"
+      - ".gitmodules"
+      - ".github/workflows/upstream-compatibility.yml"
   workflow_dispatch:
 
 concurrency:

@@ -141,9 +141,10 @@ impl RawPreviewCacheState {
 fn render_working_preview(
     source: &image::Rgb32FImage,
     adjustments: Adjustments,
+    cache_key: &str,
 ) -> image::RgbaImage {
     use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
-    let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source, adjustments).ok();
+    let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source, adjustments, cache_key).ok();
     let gpu_used = gpu_adjusted.is_some();
     let processed = gpu_adjusted.as_ref().unwrap_or(source);
     let output = OutputTransform::srgb(true);
@@ -240,7 +241,7 @@ pub async fn render_raw_preview(
             }
         };
 
-        let preview = render_working_preview(&cached.pixels, adjustments);
+        let preview = render_working_preview(&cached.pixels, adjustments, &requested_session);
         let source_width = cached.source_width;
         let source_height = cached.source_height;
         let preview_width = preview.width();
