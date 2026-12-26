@@ -190,7 +190,7 @@ export default function App() {
                   {expanded.includes(group.title) && group.controls.map((control) => (
                     <label className="slider-control" key={control.key}>
                       <span className="slider-label"><span>{control.label}</span><output>{formatValue(control.key, adjustments[control.key])}</output></span>
-                      <input type="range" min={control.min} max={control.max} step={control.step} value={adjustments[control.key]} onChange={(event) => update(control.key, Number(event.target.value))} />
+                      <input type="range" className="slider-input" min={control.min} max={control.max} step={control.step} value={adjustments[control.key]} onChange={(event) => update(control.key, Number(event.target.value))} />
                     </label>
                   ))}
                 </section>
