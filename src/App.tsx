@@ -142,10 +142,10 @@ export default function App() {
       <div className="workspace">
         <aside className="left-rail">
           <button className="rail-button selected" aria-label="Photos">▧</button>
-          <button className="rail-button" aria-label="Albums">▤</button>
-          <button className="rail-button" aria-label="Folders">▱</button>
+          <button className="rail-button" aria-label="Albums" title="Albums — not implemented yet" disabled>▤</button>
+          <button className="rail-button" aria-label="Folders" title="Folders — not implemented yet" disabled>▱</button>
           <div className="rail-spacer" />
-          <button className="rail-button" aria-label="Settings">⚙</button>
+          <button className="rail-button" aria-label="Settings" title="Settings — not implemented yet" disabled>⚙</button>
         </aside>
 
         {view === "library" ? (
