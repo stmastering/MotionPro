@@ -5,6 +5,7 @@ import Slider from "./components/Slider";
 
 type View = "develop" | "library";
 const isRawFile = (name: string) => /\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
+const isRasterFile = (name: string) => /\.(jpe?g|png|webp|bmp|tiff?)$/i.test(name);
 type RawFileMetadata = { make: string; model: string; lens: string | null; iso: number | null; capturedAt: string | null; orientation: number | null };
 type Adjustments = {
   exposure: number;
@@ -66,7 +67,7 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!file || !/\.(jpe?g|png)$/i.test(file.name)) {
+    if (!file || !isRasterFile(file.name)) {
       setPreviewUrl(null);
       return;
     }
@@ -130,7 +131,7 @@ export default function App() {
           <span className="prototype-label">LIVE PREVIEW</span>
           <button className="quiet-button" onClick={() => setAdjustments(initialAdjustments)}>Reset edits</button>
           <button className="primary-button" onClick={() => inputRef.current?.click()}>＋ Import photo</button>
-          <input ref={inputRef} className="visually-hidden" type="file" accept="image/*,.raw,.arw,.cr2,.cr3,.nef,.nrw,.raf,.rw2,.orf,.dng,.pef,.srw" onChange={(event) => chooseFile(event.target.files?.[0])} />
+          <input ref={inputRef} className="visually-hidden" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,.raw,.arw,.cr2,.cr3,.nef,.nrw,.raf,.rw2,.orf,.dng,.pef,.srw" onChange={(event) => chooseFile(event.target.files?.[0])} />
         </div>
       </header>
 
@@ -176,7 +177,7 @@ export default function App() {
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
                     <strong>{file ? "RAW preview could not be rendered" : "Your next great image starts here"}</strong>
-                    <span>{file ? "MotionPro could not develop this RAW file. Check that the camera format is supported." : "Import a photo to begin. JPG, PNG and supported camera RAW files are rendered by the native engine."}</span>
+                    <span>{file ? "MotionPro could not develop this RAW file. Check that the camera format is supported." : "Import a photo to begin. JPG, PNG, WebP, BMP, TIFF and supported camera RAW files are rendered by the native engine."}</span>
                     <span className="canvas-cta">＋ Choose a photo</span>
                   </button>
                 )}
