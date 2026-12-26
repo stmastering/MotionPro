@@ -62,6 +62,8 @@ export default function App() {
   const [rawMetadata, setRawMetadata] = useState<RawFileMetadata | null>(null);
   const [histogram, setHistogram] = useState<number[]>([]);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [compareMode, setCompareMode] = useState(false);
   const [adjustments, setAdjustments] = useState(initialAdjustments);
   const [expanded, setExpanded] = useState(["LIGHT", "COLOR"]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +101,8 @@ export default function App() {
   function chooseFile(next: File | undefined) {
     if (!next) return;
     setFile(next);
+    setZoom(1);
+    setCompareMode(false);
     setView("develop");
   }
 
@@ -168,11 +172,11 @@ export default function App() {
             <section className="editor-column">
               <div className="editor-toolbar">
                 <div className="breadcrumbs"><span>Library</span><span className="crumb-separator">/</span><strong>{file?.name ?? "Untitled session"}</strong></div>
-                <div className="canvas-actions"><span className="zoom-label">FIT</span><button className="icon-button" aria-label="Zoom out">−</button><button className="icon-button" aria-label="Zoom in">＋</button><span className="toolbar-divider" /><button className="icon-button" aria-label="Compare">◫</button></div>
+                <div className="canvas-actions"><button className="zoom-label zoom-fit" onClick={() => setZoom(1)} title="Fit image to window">FIT · {Math.round(zoom * 100)}%</button><button className="icon-button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((value) => Math.max(0.5, Math.round((value - 0.25) * 100) / 100))}>−</button><button className="icon-button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((value) => Math.min(3, Math.round((value + 0.25) * 100) / 100))}>＋</button><span className="toolbar-divider" /><button className="icon-button" aria-label="Compare before and after" aria-pressed={compareMode} title="Toggle before / after" onClick={() => setCompareMode((value) => !value)}>◫</button></div>
               </div>
               <div className="canvas-area">
                 {hasPreview ? (
-                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={adjustments} onHistogram={setHistogram} onError={setPreviewError} />}</div>
+                  <div className="image-stage">{file && <RenderedPreview file={file} alt={file.name} adjustments={compareMode ? initialAdjustments : adjustments} zoom={zoom} onHistogram={setHistogram} onError={setPreviewError} />}</div>
                 ) : (
                   <button className="canvas-empty" onClick={() => inputRef.current?.click()}>
                     <span className="canvas-glyph">◈</span>
@@ -222,12 +226,12 @@ export default function App() {
                   ))}
                 </section>
               ))}
-              <div className="engine-note"><span className="status-dot" /> RapidRAW native WGPU display · standard + RAW</div>
+              <div className="engine-note"><span className="status-dot" /> RapidRAW GPU processing · canvas preview</div>
             </aside>
           </>
         )}
       </div>
-      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: RAPIDRAW WGPU DISPLAY · STANDARD + RAW</span></footer>
+      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: RAPIDRAW GPU PIPELINE · IPC CANVAS PREVIEW</span></footer>
     </main>
   );
 }
