@@ -23,6 +23,11 @@ try {
     if (-not (Test-Path "node_modules")) {
         npm install --no-audit --no-fund
     }
+    # RapidRAW is linked as an embedded engine, but its library still expands
+    # generate_context!() against its standalone Tauri config at compile time.
+    # Keep that config's frontendDist path valid without building a second UI.
+    New-Item -ItemType Directory -Force (Join-Path $RepoRoot "upstream/RapidRAW/dist") | Out-Null
+
     $env:CARGO_BUILD_TARGET = $target
     npm run desktop:build
 }
