@@ -44,8 +44,6 @@ const groups: { title: string; controls: { key: keyof Adjustments; label: string
   { title: "COLOR", controls: [
     { key: "temperature", label: "Temperature", min: -100, max: 100, step: 1 },
     { key: "tint", label: "Tint", min: -100, max: 100, step: 1 },
-    { key: "vibrance", label: "Vibrance", min: -100, max: 100, step: 1 },
-    { key: "saturation", label: "Saturation", min: -100, max: 100, step: 1 },
   ]},
 ];
 
