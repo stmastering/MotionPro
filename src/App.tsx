@@ -195,12 +195,12 @@ export default function App() {
                   ))}
                 </section>
               ))}
-              <div className="engine-note"><span className="status-dot" /> RapidRAW GPU pipeline · preview readback</div>
+              <div className="engine-note"><span className="status-dot" /> RapidRAW native WGPU display · RAW uses preview readback</div>
             </aside>
           </>
         )}
       </div>
-      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: RAPIDRAW GPU · CPU READBACK</span></footer>
+      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: RAPIDRAW WGPU DISPLAY · RAW READBACK</span></footer>
     </main>
   );
 }
