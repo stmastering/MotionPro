@@ -346,6 +346,102 @@ pub async fn render_raw_preview(
     .map_err(|error| format!("RAW preview worker failed: {error}"))?
 }
 
+
+/// Develop a RAW source through RapidRAW and present it directly on its native WGPU surface.
+#[tauri::command]
+pub async fn render_raw_to_display(
+    state: tauri::State<'_, RawPreviewCache>,
+    app_handle: tauri::AppHandle,
+    bytes: Option<Vec<u8>>,
+    session_id: Option<String>,
+    adjustments: Adjustments,
+) -> Result<RenderedImage, String> {
+    let adjustments = adjustments.validate()?;
+    let cache_state = Arc::clone(&state.state);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let requested_session = if let Some(source_bytes) = bytes.as_ref() {
+            if source_bytes.is_empty() {
+                return Err("The selected RAW image is empty.".into());
+            }
+            let digest = Sha256::digest(source_bytes);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        } else {
+            session_id.ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?
+        };
+
+        let cached = {
+            let mut cache = cache_state.lock()
+                .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+            cache.touch(&requested_session)
+        };
+
+        let cached = match cached {
+            Some(existing) => existing,
+            None => {
+                let source_bytes = bytes.as_ref()
+                    .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+                let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+                    "motionpro.raw",
+                    source_bytes,
+                );
+                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
+                    source_bytes,
+                    rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
+                )?;
+                let source_width = developed.width();
+                let source_height = developed.height();
+                let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
+                let pixels = bounded.to_rgb32f();
+
+                let mut cache = cache_state.lock()
+                    .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
+                if let Some(existing) = cache.touch(&requested_session) {
+                    existing
+                } else {
+                    cache.insert(requested_session.clone(), CachedRawPreview {
+                        source_width, source_height, pixels, as_shot,
+                    });
+                    cache.touch(&requested_session)
+                        .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
+                }
+            }
+        };
+
+        let rapidraw_adjustments = serde_json::json!({
+            "activeTools": { "basic": true, "whiteBalance": true },
+            "exposure": adjustments.exposure,
+            "contrast": adjustments.contrast,
+            "highlights": adjustments.highlights,
+            "shadows": adjustments.shadows,
+            "whites": adjustments.whites,
+            "blacks": adjustments.blacks,
+            "temperature": adjustments.temperature,
+            "tint": adjustments.tint
+        });
+        let source = DynamicImage::ImageRgb32F(cached.pixels.clone());
+        rapidraw_engine::motionpro_engine::render_preview_to_display(
+            &app_handle,
+            &source,
+            "motionpro.raw",
+            &rapidraw_adjustments,
+            true,
+            cached.as_shot,
+        )?;
+
+        Ok(RenderedImage {
+            source_width: cached.source_width,
+            source_height: cached.source_height,
+            preview_width: cached.pixels.width(),
+            preview_height: cached.pixels.height(),
+            format: "Native WGPU RAW display",
+            session_id: Some(requested_session),
+        })
+    })
+    .await
+    .map_err(|error| format!("RAW display worker failed: {error}"))?
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RawFileMetadata {
