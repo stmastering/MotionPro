@@ -195,12 +195,12 @@ export default function App() {
                   ))}
                 </section>
               ))}
-              <div className="engine-note"><span className="status-dot" /> MotionPro Rust image engine · non-destructive preview</div>
+              <div className="engine-note"><span className="status-dot" /> RapidRAW GPU pipeline · preview readback</div>
             </aside>
           </>
         )}
       </div>
-      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: CPU PREVIEW</span></footer>
+      <footer className="statusbar"><span><i className="status-dot" /> MotionPro workspace</span><span>{file ? file.name : "Ready for import"}</span><span>ENGINE: RAPIDRAW GPU · CPU READBACK</span></footer>
     </main>
   );
 }
