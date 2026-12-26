@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 pub struct Adjustments {
     pub exposure: f32, pub contrast: f32, pub highlights: f32, pub shadows: f32,
     pub whites: f32, pub blacks: f32, pub temperature: f32, pub tint: f32,
+    pub saturation: f32, pub vibrance: f32,
 }
 
 impl Adjustments {
@@ -23,6 +24,8 @@ impl Adjustments {
             ("blacks", self.blacks, -100.0, 100.0),
             ("temperature", self.temperature, -100.0, 100.0),
             ("tint", self.tint, -100.0, 100.0),
+            ("saturation", self.saturation, -100.0, 100.0),
+            ("vibrance", self.vibrance, -100.0, 100.0),
         ];
         for (name, value, min, max) in values {
             if !value.is_finite() || !(min..=max).contains(&value) {
@@ -71,7 +74,7 @@ pub fn render_preview(
         &bytes,
     );
     let rapidraw_adjustments = serde_json::json!({
-        "activeTools": { "basic": true, "whiteBalance": true },
+        "activeTools": { "basic": true, "whiteBalance": true, "colorPresence": true },
         "exposure": adjustments.exposure,
         "contrast": adjustments.contrast,
         "highlights": adjustments.highlights,
@@ -79,7 +82,9 @@ pub fn render_preview(
         "whites": adjustments.whites,
         "blacks": adjustments.blacks,
         "temperature": adjustments.temperature,
-        "tint": adjustments.tint
+        "tint": adjustments.tint,
+        "saturation": adjustments.saturation,
+        "vibrance": adjustments.vibrance
     });
     let preview = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
         &app_handle,
@@ -102,6 +107,8 @@ pub fn render_preview(
                 / (255.0 * (259.0 - adjustments.contrast.clamp(-254.0, 254.0)));
             let temperature = adjustments.temperature * 0.55;
             let tint = adjustments.tint * 0.35;
+            let saturation = 1.0 + adjustments.saturation / 100.0;
+            let vibrance = adjustments.vibrance / 100.0;
             let highlights = adjustments.highlights / 100.0;
             let shadows = adjustments.shadows / 100.0;
             let whites = adjustments.whites * 0.42;
@@ -115,9 +122,21 @@ pub fn render_preview(
                 let highlight_weight = luminance.powi(2);
                 let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
                     + whites * highlight_weight + blacks * shadow_weight;
-                pixel[0] = clamp_channel((red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint);
-                pixel[1] = clamp_channel((green * exposure - 128.0) * contrast + 128.0 + tonal + tint);
-                pixel[2] = clamp_channel((blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint);
+                let adjusted = [
+                    (red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint,
+                    (green * exposure - 128.0) * contrast + 128.0 + tonal + tint,
+                    (blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint,
+                ];
+                let luminance = 0.2126 * adjusted[0] + 0.7152 * adjusted[1] + 0.0722 * adjusted[2];
+                let chroma = (adjusted.iter().copied().fold(f32::MIN, f32::max)
+                    - adjusted.iter().copied().fold(f32::MAX, f32::min)) / 255.0;
+                let color_factor = (saturation * (1.0 + vibrance * (1.0 - chroma.clamp(0.0, 1.0)))).max(0.0);
+                for channel in &mut adjusted {
+                    *channel = luminance + (*channel - luminance) * color_factor;
+                }
+                pixel[0] = clamp_channel(adjusted[0]);
+                pixel[1] = clamp_channel(adjusted[1]);
+                pixel[2] = clamp_channel(adjusted[2]);
             }
             image
         }
@@ -198,7 +217,7 @@ fn render_working_preview(
     as_shot: rapidraw_engine::motionpro_engine::AsShot,
 ) -> image::RgbaImage {
     let rapidraw_adjustments = serde_json::json!({
-        "activeTools": { "basic": true, "whiteBalance": true },
+        "activeTools": { "basic": true, "whiteBalance": true, "colorPresence": true },
         "exposure": adjustments.exposure,
         "contrast": adjustments.contrast,
         "highlights": adjustments.highlights,
@@ -206,7 +225,9 @@ fn render_working_preview(
         "whites": adjustments.whites,
         "blacks": adjustments.blacks,
         "temperature": adjustments.temperature,
-        "tint": adjustments.tint
+        "tint": adjustments.tint,
+        "saturation": adjustments.saturation,
+        "vibrance": adjustments.vibrance
     });
     if let Ok(rendered) = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
         app_handle,
@@ -410,7 +431,7 @@ pub async fn render_raw_to_display(
         };
 
         let rapidraw_adjustments = serde_json::json!({
-            "activeTools": { "basic": true, "whiteBalance": true },
+            "activeTools": { "basic": true, "whiteBalance": true, "colorPresence": true },
             "exposure": adjustments.exposure,
             "contrast": adjustments.contrast,
             "highlights": adjustments.highlights,
@@ -418,7 +439,9 @@ pub async fn render_raw_to_display(
             "whites": adjustments.whites,
             "blacks": adjustments.blacks,
             "temperature": adjustments.temperature,
-            "tint": adjustments.tint
+            "tint": adjustments.tint,
+        "saturation": adjustments.saturation,
+        "vibrance": adjustments.vibrance
         });
         rapidraw_engine::motionpro_engine::render_preview_to_display(
             &app_handle,
@@ -490,6 +513,8 @@ mod adjustment_validation_tests {
         let mut value = defaults();
         value.exposure = 5.0;
         value.temperature = -100.0;
+        value.saturation = 100.0;
+        value.vibrance = -100.0;
         assert!(value.validate().is_ok());
     }
 
@@ -528,7 +553,7 @@ pub fn render_image_to_display(
         &bytes,
     );
     let rapidraw_adjustments = serde_json::json!({
-        "activeTools": { "basic": true, "whiteBalance": true },
+        "activeTools": { "basic": true, "whiteBalance": true, "colorPresence": true },
         "exposure": adjustments.exposure,
         "contrast": adjustments.contrast,
         "highlights": adjustments.highlights,
@@ -536,7 +561,9 @@ pub fn render_image_to_display(
         "whites": adjustments.whites,
         "blacks": adjustments.blacks,
         "temperature": adjustments.temperature,
-        "tint": adjustments.tint
+        "tint": adjustments.tint,
+        "saturation": adjustments.saturation,
+        "vibrance": adjustments.vibrance
     });
     rapidraw_engine::motionpro_engine::render_preview_to_display(
         &app_handle,
