@@ -43,7 +43,7 @@ pub struct RenderedImage {
 fn clamp_channel(value: f32) -> u8 { value.round().clamp(0.0, 255.0) as u8 }
 
 #[tauri::command]
-pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<RenderedImage, String> {
+pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<RenderedImage, String> {\n    let adjustments = adjustments.validate()?;
     if bytes.is_empty() { return Err("The selected image is empty.".into()); }
     let decoded = image::load_from_memory(&bytes)
         .map_err(|error| format!("MotionPro could not decode this image: {error}"))?;
