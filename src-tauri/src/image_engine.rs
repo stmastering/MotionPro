@@ -110,6 +110,7 @@ struct CachedRawPreview {
     source_width: u32,
     source_height: u32,
     pixels: image::Rgb32FImage,
+    as_shot: rapidraw_engine::motionpro_engine::AsShot,
 }
 
 impl CachedRawPreview {
@@ -150,10 +151,34 @@ impl RawPreviewCacheState {
 
 /// Apply Develop settings in linear Rec.2020 and convert to sRGB for preview.
 fn render_working_preview(
+    app_handle: &tauri::AppHandle,
     source: &image::Rgb32FImage,
     adjustments: Adjustments,
     cache_key: &str,
+    as_shot: rapidraw_engine::motionpro_engine::AsShot,
 ) -> image::RgbaImage {
+    let rapidraw_adjustments = serde_json::json!({
+        "activeTools": { "basic": true, "whiteBalance": true },
+        "exposure": adjustments.exposure,
+        "contrast": adjustments.contrast,
+        "highlights": adjustments.highlights,
+        "shadows": adjustments.shadows,
+        "whites": adjustments.whites,
+        "blacks": adjustments.blacks,
+        "temperature": adjustments.temperature,
+        "tint": adjustments.tint
+    });
+    let linear_source = DynamicImage::ImageRgb32F(source.clone());
+    if let Ok(rendered) = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
+        app_handle,
+        &linear_source,
+        "motionpro.raw",
+        &rapidraw_adjustments,
+        true,
+        as_shot,
+    ) {
+        return rendered.to_rgba8();
+    }
     use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
     let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source, adjustments, cache_key).ok();
     let gpu_used = gpu_adjusted.is_some();
@@ -197,6 +222,7 @@ fn render_working_preview(
 #[tauri::command]
 pub async fn render_raw_preview(
     state: tauri::State<'_, RawPreviewCache>,
+    app_handle: tauri::AppHandle,
     bytes: Option<Vec<u8>>,
     session_id: Option<String>,
     adjustments: Adjustments,
@@ -228,6 +254,10 @@ pub async fn render_raw_preview(
             None => {
                 let source_bytes = bytes.as_ref()
                     .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+                let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+                    "motionpro.raw",
+                    source_bytes,
+                );
                 let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
                     source_bytes,
                     rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
@@ -244,7 +274,7 @@ pub async fn render_raw_preview(
                     existing
                 } else {
                     cache.insert(requested_session.clone(), CachedRawPreview {
-                        source_width, source_height, pixels,
+                        source_width, source_height, pixels, as_shot,
                     });
                     cache.touch(&requested_session)
                         .ok_or_else(|| "MotionPro could not retain the developed RAW preview.".to_string())?
@@ -252,7 +282,13 @@ pub async fn render_raw_preview(
             }
         };
 
-        let preview = render_working_preview(&cached.pixels, adjustments, &requested_session);
+        let preview = render_working_preview(
+            &app_handle,
+            &cached.pixels,
+            adjustments,
+            &requested_session,
+            cached.as_shot,
+        );
         let source_width = cached.source_width;
         let source_height = cached.source_height;
         let preview_width = preview.width();
