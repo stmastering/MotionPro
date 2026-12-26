@@ -95,7 +95,7 @@ pub fn render_preview(
     let preview = match preview {
         Ok(image) => image,
         Err(error) => {
-            log::warn!("RapidRAW GPU preview unavailable; using MotionPro fallback: {error}");
+            eprintln!("RapidRAW GPU preview unavailable; using MotionPro fallback: {error}");
             let mut image = preview_source.to_rgba8();
             let exposure = 2.0_f32.powf(adjustments.exposure);
             let contrast = (259.0 * (adjustments.contrast + 255.0))
