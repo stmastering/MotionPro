@@ -136,30 +136,13 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
         }
         if(cancelled)return;
 
-        // Both standard and RAW sources use RapidRAW's native WGPU surface
-        // first. The RAW command reuses the decoded develop session between edits.
-        try{
-          const native=raw
-            ? await invoke<RenderedImage>("render_raw_to_display",{bytes,sessionId:existingSession,adjustments})
-            : await invoke<RenderedImage>("render_image_to_display",{bytes,adjustments});
-          if(cancelled)return;
-          if(raw&&native.sessionId)rawSessionRef.current={file,id:native.sessionId};
-          canvas.width=Math.max(1,native.previewWidth);
-          canvas.height=Math.max(1,native.previewHeight);
-          nativeDisplayActiveRef.current=true;
-          const updated=await syncNativeDisplayBounds(canvas);
-          if(!updated)throw new Error("RapidRAW native display could not present the preview.");
-          if(cancelled){nativeDisplayActiveRef.current=false;void hideNativeDisplay();return;}
-          canvas.style.opacity="0";
-          onHistogram([]);
-          return;
-        }catch(nativeError){
-          if(cancelled)return;
-          canvas.style.opacity="1";
-          nativeDisplayActiveRef.current=false;
-          await hideNativeDisplay();
-          console.warn("RapidRAW native display unavailable; using IPC preview:",nativeError);
-        }
+        // Present the decoded preview in the WebView canvas. The experimental
+        // native WGPU surface can report a successful transform while remaining
+        // invisible on some Windows compositor configurations; never hide the
+        // working canvas until native presentation is verified on Windows.
+        nativeDisplayActiveRef.current=false;
+        canvas.style.opacity="1";
+        void hideNativeDisplay();
 
         const command=raw?"render_raw_preview":"render_preview";
         const payload=await invoke<ArrayBuffer>(command,{bytes,sessionId:existingSession,adjustments});
