@@ -1,4 +1,3 @@
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use image::{DynamicImage, ImageFormat};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
@@ -36,14 +35,26 @@ impl Adjustments {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderedImage {
-    pub data_url: String, pub source_width: u32, pub source_height: u32,
+    pub source_width: u32, pub source_height: u32,
     pub preview_width: u32, pub preview_height: u32, pub format: &'static str,
     pub session_id: Option<String>,
+}
+
+impl RenderedImage {
+    fn into_response(self, png: Vec<u8>) -> Result<tauri::ipc::Response, String> {
+        let metadata = serde_json::to_vec(&self).map_err(|error| format!("Preview metadata serialization failed: {error}"))?;
+        let metadata_len = u32::try_from(metadata.len()).map_err(|_| "Preview metadata is too large.".to_string())?;
+        let mut payload = Vec::with_capacity(4 + metadata.len() + png.len());
+        payload.extend_from_slice(&metadata_len.to_le_bytes());
+        payload.extend_from_slice(&metadata);
+        payload.extend_from_slice(&png);
+        Ok(tauri::ipc::Response::new(payload))
+    }
 }
 fn clamp_channel(value: f32) -> u8 { value.round().clamp(0.0, 255.0) as u8 }
 
 #[tauri::command]
-pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<RenderedImage, String> {
+pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<tauri::ipc::Response, String> {
     let adjustments = adjustments.validate()?;
     if bytes.is_empty() { return Err("The selected image is empty.".into()); }
     let decoded = image::load_from_memory(&bytes)
@@ -75,10 +86,10 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<Render
     let mut encoded = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
         .map_err(|error| format!("MotionPro could not encode the preview: {error}"))?;
-    Ok(RenderedImage {
-        data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
-        source_width, source_height, preview_width, preview_height, format: "PNG preview", session_id: None,
-    })
+    RenderedImage {
+        source_width, source_height, preview_width, preview_height,
+        format: "PNG preview", session_id: None,
+    }.into_response(encoded.into_inner())
 }
 
 
@@ -189,7 +200,7 @@ pub async fn render_raw_preview(
     bytes: Option<Vec<u8>>,
     session_id: Option<String>,
     adjustments: Adjustments,
-) -> Result<RenderedImage, String> {
+) -> Result<tauri::ipc::Response, String> {
     let adjustments = adjustments.validate()?;
     // Clone the cache handle before moving CPU-heavy work to the blocking pool.
     let cache_state = Arc::clone(&state.state);
@@ -250,11 +261,10 @@ pub async fn render_raw_preview(
         DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
             .map_err(|error| format!("MotionPro could not encode the RAW preview: {error}"))?;
 
-        Ok(RenderedImage {
-            data_url: format!("data:image/png;base64,{}", BASE64.encode(encoded.into_inner())),
+        RenderedImage {
             source_width, source_height, preview_width, preview_height,
             format: "RAW developed preview", session_id: Some(requested_session),
-        })
+        }.into_response(encoded.into_inner())
     })
     .await
     .map_err(|error| format!("RAW preview worker failed: {error}"))?

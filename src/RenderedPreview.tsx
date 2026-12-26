@@ -5,7 +5,16 @@ export type DevelopAdjustments = {
   whites:number; blacks:number; temperature:number; tint:number;
 };
 type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
-type RenderedImage = { dataUrl:string; previewWidth:number; previewHeight:number; sessionId?:string|null };
+type RenderedImage = { sourceWidth:number; sourceHeight:number; previewWidth:number; previewHeight:number; format:string; sessionId?:string|null };
+const decodePreviewResponse=(payload:ArrayBuffer)=>{
+  if(payload.byteLength<4)throw new Error("The image engine returned an incomplete preview.");
+  const metadataLength=new DataView(payload).getUint32(0,true);
+  if(metadataLength===0||metadataLength>payload.byteLength-4)throw new Error("The image engine returned invalid preview metadata.");
+  const metadata=JSON.parse(new TextDecoder().decode(new Uint8Array(payload,4,metadataLength))) as RenderedImage;
+  const png=payload.slice(4+metadataLength);
+  if(png.byteLength===0)throw new Error("The image engine returned an empty preview.");
+  return {metadata,url:URL.createObjectURL(new Blob([png],{type:"image/png"}))};
+};
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
 
@@ -69,16 +78,21 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
         // is being read. Do not start an obsolete native decode afterwards.
         if(cancelled)return;
         const command=raw?"render_raw_preview":"render_preview";
-        const result=await invoke<RenderedImage>(command,{bytes,sessionId:existingSession,adjustments});
-        if(raw&&result.sessionId)rawSessionRef.current={file,id:result.sessionId};
+        const payload=await invoke<ArrayBuffer>(command,{bytes,sessionId:existingSession,adjustments});
         if(cancelled)return;
+        const {metadata,url}=decodePreviewResponse(payload);
+        if(raw&&metadata.sessionId)rawSessionRef.current={file,id:metadata.sessionId};
         const image=new Image();image.onload=()=>{
+          URL.revokeObjectURL(url);
           if(cancelled)return;
-          draw(image,result.previewWidth,result.previewHeight);
+          draw(image,metadata.previewWidth,metadata.previewHeight);
           if(!cancelled)reportHistogram();
         };
-        image.onerror=()=>{if(!cancelled)onError("The image engine returned a preview that could not be displayed.");};
-        image.src=result.dataUrl;
+        image.onerror=()=>{
+          URL.revokeObjectURL(url);
+          if(!cancelled)onError("The image engine returned a preview that could not be displayed.");
+        };
+        image.src=url;
       }catch(error){
         if(cancelled)return;
         if(!isRawFile(file.name)){await fallback();return;}
