@@ -220,7 +220,7 @@ fn render_working_preview(
     }
     use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
     let source_rgb = source.as_rgb32f()
-        .ok_or_else(|| "Cached RAW preview is not in the Rec.2020 RGB32F working format.".to_string())?;
+        .expect("cached RAW preview must remain in the Rec.2020 RGB32F working format");
     let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source_rgb, adjustments, cache_key).ok();
     let gpu_used = gpu_adjusted.is_some();
     let processed = gpu_adjusted.as_ref().unwrap_or(source_rgb);
