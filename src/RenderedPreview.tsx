@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+
 export type DevelopAdjustments = {
   exposure:number; contrast:number; highlights:number; shadows:number;
   whites:number; blacks:number; temperature:number; tint:number;
@@ -17,6 +18,16 @@ const decodePreviewResponse=(payload:ArrayBuffer)=>{
 };
 const clamp=(v:number)=>Math.max(0,Math.min(255,v));
 const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
+const displayPath="motionpro.image";
+const hideNativeDisplay=()=>{
+  const dpr=window.devicePixelRatio||1;
+  return invoke<boolean>("update_embedded_display_transform",{payload:{
+    path:displayPath,windowWidth:Math.max(window.innerWidth*dpr,1),windowHeight:Math.max(window.innerHeight*dpr,1),
+    x:-999999,y:-999999,width:1,height:1,clipX:0,clipY:0,
+    clipWidth:Math.max(window.innerWidth*dpr,1),clipHeight:Math.max(window.innerHeight*dpr,1),
+    bgPrimary:[0.09,0.10,0.11,1],bgSecondary:[0.09,0.10,0.11,1]
+  }}).catch(()=>false);
+};
 
 export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
@@ -24,9 +35,15 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
   const sourceBytesRef=useRef<{file:File;bytes:number[]}|null>(null);
   const renderQueueRef=useRef<Promise<void>>(Promise.resolve());
   const renderGenerationRef=useRef(0);
+
+  // The native surface outlives this React component; hide it when leaving Develop.
+  useEffect(()=>()=>{ void hideNativeDisplay(); },[]);
+  useEffect(()=>{ if(isRawFile(file.name)) void hideNativeDisplay(); },[file]);
+
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     let cancelled=false;
+    canvas.style.opacity="1";
     onError(null);
     const reportHistogram=()=>{
       const context=canvas.getContext("2d",{willReadFrequently:true});
@@ -80,15 +97,47 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
             bytes=sourceBytesRef.current.bytes;
           }else{
             const loaded=Array.from(new Uint8Array(await file.arrayBuffer()));
-            // Cache only after confirming this render still belongs to the active file.
             if(cancelled)return;
             sourceBytesRef.current={file,bytes:loaded};
             bytes=loaded;
           }
         }
-        // A slider change or file switch may cancel this effect while the file
-        // is being read. Do not start an obsolete native decode afterwards.
         if(cancelled)return;
+
+        // Standard images use RapidRAW's native surface path first. It writes the
+        // final texture directly to the WGPU display and returns dimensions only.
+        if(!raw&&bytes){
+          try{
+            const native=await invoke<RenderedImage>("render_image_to_display",{bytes,adjustments});
+            if(cancelled)return;
+            canvas.width=Math.max(1,native.previewWidth);
+            canvas.height=Math.max(1,native.previewHeight);
+            const imageRect=canvas.getBoundingClientRect();
+            const stageRect=canvas.parentElement?.parentElement?.getBoundingClientRect()??imageRect;
+            const dpr=window.devicePixelRatio||1;
+            const updated=await invoke<boolean>("update_embedded_display_transform",{payload:{
+              path:displayPath,
+              windowWidth:Math.max(window.innerWidth*dpr,1),
+              windowHeight:Math.max(window.innerHeight*dpr,1),
+              x:imageRect.left*dpr,y:imageRect.top*dpr,
+              width:Math.max(imageRect.width*dpr,1),height:Math.max(imageRect.height*dpr,1),
+              clipX:stageRect.left*dpr,clipY:stageRect.top*dpr,
+              clipWidth:Math.max(stageRect.width*dpr,1),clipHeight:Math.max(stageRect.height*dpr,1),
+              bgPrimary:[0.09,0.10,0.11,1],bgSecondary:[0.09,0.10,0.11,1]
+            }});
+            if(!updated)throw new Error("RapidRAW native display could not present the preview.");
+            if(cancelled){void hideNativeDisplay();return;}
+            canvas.style.opacity="0";
+            onHistogram([]);
+            return;
+          }catch(nativeError){
+            if(cancelled)return;
+            canvas.style.opacity="1";
+            await hideNativeDisplay();
+            console.warn("RapidRAW native display unavailable; using IPC preview:",nativeError);
+          }
+        }
+
         const command=raw?"render_raw_preview":"render_preview";
         const payload=await invoke<ArrayBuffer>(command,{bytes,sessionId:existingSession,adjustments});
         if(cancelled)return;
