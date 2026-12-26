@@ -326,19 +326,21 @@ pub async fn render_raw_preview(
             None => {
                 let source_bytes = bytes.as_ref()
                     .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
-                let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+                let mut as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
                     "motionpro.raw",
                     source_bytes,
                 );
-                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
+                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f_with_camera_match(
                     source_bytes,
                     rapidraw_engine::motionpro_engine::RawDevelopOptions {
-                        // Match RapidRAW's default editor behavior: fit the sensor
-                        // rendering to the camera's embedded preview when available.
+                        // Use RapidRAW's camera-preview matching, as its standalone
+                        // editor does by default for RAW development.
                         match_camera: true,
                         ..Default::default()
                     },
                 )?;
+                as_shot.camera_match = developed.camera_match.or(as_shot.camera_match);
+                let developed = developed.image;
                 let source_width = developed.width();
                 let source_height = developed.height();
                 let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
@@ -418,19 +420,21 @@ pub async fn render_raw_to_display(
             None => {
                 let source_bytes = bytes.as_ref()
                     .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
-                let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+                let mut as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
                     "motionpro.raw",
                     source_bytes,
                 );
-                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
+                let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f_with_camera_match(
                     source_bytes,
                     rapidraw_engine::motionpro_engine::RawDevelopOptions {
-                        // Match RapidRAW's default editor behavior: fit the sensor
-                        // rendering to the camera's embedded preview when available.
+                        // Use RapidRAW's camera-preview matching, as its standalone
+                        // editor does by default for RAW development.
                         match_camera: true,
                         ..Default::default()
                     },
                 )?;
+                as_shot.camera_match = developed.camera_match.or(as_shot.camera_match);
+                let developed = developed.image;
                 let source_width = developed.width();
                 let source_height = developed.height();
                 let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
