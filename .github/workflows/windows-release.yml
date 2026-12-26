@@ -10,6 +10,7 @@ on:
     paths:
       - "src/**"
       - "src-tauri/**"
+      - "upstream/RapidRAW"
       - "package.json"
       - "package-lock.json"
       - "scripts/build-windows.ps1"
