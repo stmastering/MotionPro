@@ -26,7 +26,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["msi"],
     "category": "Photography",
     "shortDescription": "RAW photo editor",
     "longDescription": "MotionPro is a photo-first, non-destructive RAW photo editor.",
