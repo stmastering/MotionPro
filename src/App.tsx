@@ -141,7 +141,7 @@ export default function App() {
 
       <div className="workspace">
         <aside className="left-rail">
-          <button className="rail-button selected" aria-label="Photos">▧</button>
+          <button className={view === "library" ? "rail-button selected" : "rail-button"} aria-label="Photos" title="Photos" onClick={() => setView("library")}>▧</button>
           <button className="rail-button" aria-label="Albums" title="Albums — not implemented yet" disabled>▤</button>
           <button className="rail-button" aria-label="Folders" title="Folders — not implemented yet" disabled>▱</button>
           <div className="rail-spacer" />
