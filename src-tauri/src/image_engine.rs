@@ -332,7 +332,12 @@ pub async fn render_raw_preview(
                 );
                 let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
                     source_bytes,
-                    rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
+                    rapidraw_engine::motionpro_engine::RawDevelopOptions {
+                        // Match RapidRAW's default editor behavior: fit the sensor
+                        // rendering to the camera's embedded preview when available.
+                        match_camera: true,
+                        ..Default::default()
+                    },
                 )?;
                 let source_width = developed.width();
                 let source_height = developed.height();
@@ -419,7 +424,12 @@ pub async fn render_raw_to_display(
                 );
                 let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f(
                     source_bytes,
-                    rapidraw_engine::motionpro_engine::RawDevelopOptions::default(),
+                    rapidraw_engine::motionpro_engine::RawDevelopOptions {
+                        // Match RapidRAW's default editor behavior: fit the sensor
+                        // rendering to the camera's embedded preview when available.
+                        match_camera: true,
+                        ..Default::default()
+                    },
                 )?;
                 let source_width = developed.width();
                 let source_height = developed.height();
