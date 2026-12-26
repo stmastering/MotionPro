@@ -271,6 +271,16 @@ fn render_working_preview(
             rgb[2] = ((rgb[2] * exposure - 0.18) * contrast + 0.18 + tonal) / temperature;
         }
 
+        let luminance_value = luminance(&rgb).max(0.0);
+        let max_channel = rgb.iter().copied().fold(f32::MIN, f32::max);
+        let min_channel = rgb.iter().copied().fold(f32::MAX, f32::min);
+        let chroma = ((max_channel - min_channel) / max_channel.max(1e-5)).clamp(0.0, 1.0);
+        let color_factor = ((1.0 + adjustments.saturation / 100.0)
+            * (1.0 + adjustments.vibrance / 100.0 * (1.0 - chroma))).max(0.0);
+        for channel in &mut rgb {
+            *channel = luminance_value + (*channel - luminance_value) * color_factor;
+        }
+
         let encoded_working = rgb.map(|channel| TransferCurve::SRGB.encode(channel.max(0.0)));
         let srgb = output.apply_srgb_encoded(encoded_working);
         pixel[0] = clamp_channel(srgb[0] * 255.0);
@@ -525,6 +535,9 @@ mod adjustment_validation_tests {
         assert!(value.validate().is_err());
         value = defaults();
         value.tint = 100.1;
+        assert!(value.validate().is_err());
+        value = defaults();
+        value.saturation = f32::INFINITY;
         assert!(value.validate().is_err());
     }
 }
