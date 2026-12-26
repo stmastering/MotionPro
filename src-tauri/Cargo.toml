@@ -14,7 +14,7 @@ glam = "0.34"
 moxcms = "0.9.3"
 pollster = "1.0"
 serde_json = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 rawler = { git = "https://github.com/dnglab/dnglab.git", rev = "70760326b5a4b1bebbf1b65267481462f1a03a32", default-features = false, features = ["crx"] }
