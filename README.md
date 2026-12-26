@@ -22,7 +22,7 @@ Current integrations include:
 - Camera metadata reading through `rawler`.
 - A binary IPC preview response displayed in the MotionPro canvas, with a fallback renderer when GPU processing is unavailable.
 - Exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation and vibrance controls.
-- JPEG, PNG, WebP, BMP and TIFF raster preview decoding.
+- JPEG, PNG and TIFF raster preview decoding.
 
 The experimental direct native WGPU display surface is not used for the visible preview until it is verified on supported Windows compositor configurations. GPU processing remains in the RapidRAW preview pipeline; the resulting preview is presented through the WebView canvas.
 
