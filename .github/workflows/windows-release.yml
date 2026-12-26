@@ -23,8 +23,10 @@ jobs:
     name: Build MotionPro Windows x64 installer
     runs-on: windows-latest
     steps:
-      - name: Checkout MotionPro
+      - name: Checkout MotionPro and RapidRAW engine
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Node
         uses: actions/setup-node@v4
