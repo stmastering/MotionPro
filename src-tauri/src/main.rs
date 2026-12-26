@@ -8,6 +8,11 @@ mod render { pub mod color_space; }
 fn main() {
     tauri::Builder::default()
         .manage(image_engine::RawPreviewCache::default())
+        .setup(|app| {
+            rapidraw_engine::motionpro_engine::setup_embedded(app)
+                .map_err(std::io::Error::other)?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![image_engine::render_preview, image_engine::render_raw_preview, image_engine::read_raw_metadata])
         .run(tauri::generate_context!())
         .expect("failed to run MotionPro");
