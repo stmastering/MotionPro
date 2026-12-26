@@ -188,6 +188,7 @@ pub async fn render_raw_preview(
     session_id: Option<String>,
     adjustments: Adjustments,
 ) -> Result<RenderedImage, String> {
+    let adjustments = adjustments.validate()?;
     // Clone the cache handle before moving CPU-heavy work to the blocking pool.
     let cache_state = Arc::clone(&state.state);
 
