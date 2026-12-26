@@ -105,6 +105,13 @@ export default function App() {
       : [...current, title]);
   }
 
+  function resetGroup(group: (typeof groups)[number]) {
+    setAdjustments((current) => ({
+      ...current,
+      ...Object.fromEntries(group.controls.map((control) => [control.key, initialAdjustments[control.key]])),
+    }));
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -187,7 +194,12 @@ export default function App() {
               <div className="histogram-card"><div className="histogram-top"><span>HISTOGRAM</span><span className="muted">—</span></div>{histogram.length ? <div className="histogram-bars" aria-label="Live luminance histogram">{histogram.map((height,index)=><span key={index} style={{height: String(height)+"%"}} />)}</div> : <div className="histogram-empty">Histogram appears after rendering</div>}</div>
               {groups.map((group) => (
                 <section className="control-group" key={group.title}>
-                  <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
+                  <div className="group-header-row">
+                    <button className="group-heading" onClick={() => toggleGroup(group.title)} aria-expanded={expanded.includes(group.title)}>
+                      <span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span>
+                    </button>
+                    <button className="group-reset" onClick={() => resetGroup(group)} title={`Reset ${group.title.toLowerCase()} controls`} aria-label={`Reset ${group.title.toLowerCase()} controls`}>↺</button>
+                  </div>
                   {expanded.includes(group.title) && group.controls.map((control) => (
                     <Slider
                       key={control.key}
