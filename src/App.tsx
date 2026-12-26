@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import RenderedPreview from "./RenderedPreview";
+import Slider from "./components/Slider";
 
 type View = "develop" | "library";
 const isRawFile = (name: string) => /\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|srw)$/i.test(name);
@@ -188,17 +189,17 @@ export default function App() {
                 <section className="control-group" key={group.title}>
                   <button className="group-heading" onClick={() => toggleGroup(group.title)}><span>{group.title}</span><span>{expanded.includes(group.title) ? "−" : "+"}</span></button>
                   {expanded.includes(group.title) && group.controls.map((control) => (
-                    <label className="slider-control" key={control.key}>
-                      <span className="slider-label"><span>{control.label}</span><output>{formatValue(control.key, adjustments[control.key])}</output></span>
-                      <input type="range" className="slider-input" min={control.min} max={control.max} step={control.step} value={adjustments[control.key]} onChange={(event) => update(control.key, Number(event.target.value))}
-                      onWheel={(event) => {
-                        if (!event.shiftKey) return;
-                        event.preventDefault();
-                        const direction = -Math.sign(event.deltaY || event.deltaX);
-                        const nextValue = adjustments[control.key] + direction * control.step;
-                        update(control.key, Math.max(control.min, Math.min(control.max, nextValue)));
-                      }} />
-                    </label>
+                    <Slider
+                      key={control.key}
+                      label={control.label}
+                      min={control.min}
+                      max={control.max}
+                      step={control.step}
+                      value={adjustments[control.key]}
+                      defaultValue={0}
+                      formatValue={(value) => formatValue(control.key, value)}
+                      onChange={(value) => update(control.key, value)}
+                    />
                   ))}
                 </section>
               ))}
