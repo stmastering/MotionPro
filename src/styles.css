@@ -49,3 +49,7 @@ input[type=range]{appearance:none;width:100%;height:3px;border-radius:5px;backgr
 }
 .preview-error strong { color: #ffb6a8; font-size: 13px; }
 .preview-error span { color: #c9aaa4; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Keep the preview canvas constrained to the available editor viewport. */
+.image-stage{flex:1;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
+.image-stage .rendered-preview{max-width:100%;max-height:100%;width:auto;height:auto;flex:0 1 auto}
