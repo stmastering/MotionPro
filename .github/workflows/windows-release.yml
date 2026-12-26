@@ -5,6 +5,15 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - develop
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/build-windows.ps1"
+      - ".github/workflows/windows-release.yml"
 
 permissions:
   contents: read
