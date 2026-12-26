@@ -21,6 +21,7 @@ const isRawFile=(name:string)=>/\.(arw|cr2|cr3|dng|nef|nrw|orf|pef|raf|raw|rw2|s
 export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const rawSessionRef=useRef<{file:File;id:string}|null>(null);
+  const sourceBytesRef=useRef<{file:File;bytes:number[]}|null>(null);
   const renderQueueRef=useRef<Promise<void>>(Promise.resolve());
   const renderGenerationRef=useRef(0);
   useEffect(()=>{
@@ -73,7 +74,18 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
       try{
         const raw=isRawFile(file.name);
         const existingSession=rawSessionRef.current?.file===file?rawSessionRef.current.id:null;
-        const bytes=existingSession?undefined:Array.from(new Uint8Array(await file.arrayBuffer()));
+        let bytes: number[] | undefined;
+        if(!existingSession){
+          if(sourceBytesRef.current?.file===file){
+            bytes=sourceBytesRef.current.bytes;
+          }else{
+            const loaded=Array.from(new Uint8Array(await file.arrayBuffer()));
+            // Cache only after confirming this render still belongs to the active file.
+            if(cancelled)return;
+            sourceBytesRef.current={file,bytes:loaded};
+            bytes=loaded;
+          }
+        }
         // A slider change or file switch may cancel this effect while the file
         // is being read. Do not start an obsolete native decode afterwards.
         if(cancelled)return;
