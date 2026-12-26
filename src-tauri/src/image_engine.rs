@@ -11,6 +11,28 @@ pub struct Adjustments {
     pub exposure: f32, pub contrast: f32, pub highlights: f32, pub shadows: f32,
     pub whites: f32, pub blacks: f32, pub temperature: f32, pub tint: f32,
 }
+
+impl Adjustments {
+    /// Reject values outside the editor's slider domain before they reach CPU/GPU math.
+    fn validate(self) -> Result<Self, String> {
+        let values = [
+            ("exposure", self.exposure, -5.0, 5.0),
+            ("contrast", self.contrast, -100.0, 100.0),
+            ("highlights", self.highlights, -100.0, 100.0),
+            ("shadows", self.shadows, -100.0, 100.0),
+            ("whites", self.whites, -100.0, 100.0),
+            ("blacks", self.blacks, -100.0, 100.0),
+            ("temperature", self.temperature, -100.0, 100.0),
+            ("tint", self.tint, -100.0, 100.0),
+        ];
+        for (name, value, min, max) in values {
+            if !value.is_finite() || !(min..=max).contains(&value) {
+                return Err(format!("Invalid {name}: expected a finite value between {min} and {max}."));
+            }
+        }
+        Ok(self)
+    }
+}
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderedImage {
@@ -265,4 +287,34 @@ pub fn read_raw_metadata(bytes: Vec<u8>) -> Result<RawFileMetadata, String> {
         captured_at: metadata.exif.date_time_original,
         orientation: metadata.exif.orientation,
     })
+}
+
+#[cfg(test)]
+mod adjustment_validation_tests {
+    use super::Adjustments;
+
+    fn defaults() -> Adjustments {
+        Adjustments {
+            exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0,
+            whites: 0.0, blacks: 0.0, temperature: 0.0, tint: 0.0,
+        }
+    }
+
+    #[test]
+    fn accepts_editor_slider_boundaries() {
+        let mut value = defaults();
+        value.exposure = 5.0;
+        value.temperature = -100.0;
+        assert!(value.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_non_finite_and_out_of_range_values() {
+        let mut value = defaults();
+        value.exposure = f32::NAN;
+        assert!(value.validate().is_err());
+        value = defaults();
+        value.tint = 100.1;
+        assert!(value.validate().is_err());
+    }
 }
