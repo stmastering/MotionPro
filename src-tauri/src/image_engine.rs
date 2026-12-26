@@ -229,10 +229,13 @@ fn render_working_preview(
         "saturation": adjustments.saturation,
         "vibrance": adjustments.vibrance
     });
+    // RapidRAW caches RAW metadata by path. Use the content hash so two
+    // different NEFs can never share white balance or camera-match metadata.
+    let image_path = format!("motionpro-{cache_key}.nef");
     if let Ok(rendered) = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
         app_handle,
         source,
-        "motionpro.raw",
+        &image_path,
         &rapidraw_adjustments,
         true,
         as_shot,
@@ -326,8 +329,9 @@ pub async fn render_raw_preview(
             None => {
                 let source_bytes = bytes.as_ref()
                     .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+                let image_path = format!("motionpro-{requested_session}.nef");
                 let mut as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
-                    "motionpro.raw",
+                    &image_path,
                     source_bytes,
                 );
                 let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f_with_camera_match(
@@ -420,8 +424,9 @@ pub async fn render_raw_to_display(
             None => {
                 let source_bytes = bytes.as_ref()
                     .ok_or_else(|| "RAW preview session has expired. Reopen the image.".to_string())?;
+                let image_path = format!("motionpro-{requested_session}.nef");
                 let mut as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
-                    "motionpro.raw",
+                    &image_path,
                     source_bytes,
                 );
                 let developed = rapidraw_engine::motionpro_engine::develop_raw_to_linear_rgb32f_with_camera_match(
@@ -467,10 +472,11 @@ pub async fn render_raw_to_display(
             "saturation": adjustments.saturation,
             "vibrance": adjustments.vibrance
         });
+        let image_path = format!("motionpro-{requested_session}.nef");
         rapidraw_engine::motionpro_engine::render_preview_to_display(
             &app_handle,
             &cached.pixels,
-            "motionpro.raw",
+            &image_path,
             &rapidraw_adjustments,
             true,
             cached.as_shot,
