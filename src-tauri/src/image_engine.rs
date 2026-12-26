@@ -393,7 +393,7 @@ pub async fn render_raw_to_display(
                 let source_width = developed.width();
                 let source_height = developed.height();
                 let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
-                let pixels = bounded.to_rgb32f();
+                let pixels = DynamicImage::ImageRgb32F(bounded.to_rgb32f());
 
                 let mut cache = cache_state.lock()
                     .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
