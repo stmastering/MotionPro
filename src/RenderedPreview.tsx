@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 export type DevelopAdjustments = {
   exposure:number; contrast:number; highlights:number; shadows:number;
   whites:number; blacks:number; temperature:number; tint:number;
+  saturation:number; vibrance:number;
 };
 type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
 type RenderedImage = { sourceWidth:number; sourceHeight:number; previewWidth:number; previewHeight:number; format:string; sessionId?:string|null };
@@ -101,9 +102,18 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
         for(let i=0;i<p.length;i+=4){
           const r=p[i],g=p[i+1],b=p[i+2],l=(.2126*r+.7152*g+.0722*b)/255;
           const sw=(1-l)**2,hw=l**2,tonal=shadows*sw*90+highlights*hw*90+whites*hw+blacks*sw;
-          p[i]=clamp((r*exposure-128)*contrast+128+tonal+temperature-tint);
-          p[i+1]=clamp((g*exposure-128)*contrast+128+tonal+tint);
-          p[i+2]=clamp((b*exposure-128)*contrast+128+tonal-temperature-tint);
+          let rr=(r*exposure-128)*contrast+128+tonal+temperature-tint;
+          let gg=(g*exposure-128)*contrast+128+tonal+tint;
+          let bb=(b*exposure-128)*contrast+128+tonal-temperature-tint;
+          const luminance=.2126*rr+.7152*gg+.0722*bb;
+          const chroma=(Math.max(rr,gg,bb)-Math.min(rr,gg,bb))/255;
+          const saturation=1+adjustments.saturation/100;
+          const vibrance=1+(adjustments.vibrance/100)*(1-Math.min(1,chroma));
+          const colorFactor=Math.max(0,saturation*vibrance);
+          rr=luminance+(rr-luminance)*colorFactor;
+          gg=luminance+(gg-luminance)*colorFactor;
+          bb=luminance+(bb-luminance)*colorFactor;
+          p[i]=clamp(rr);p[i+1]=clamp(gg);p[i+2]=clamp(bb);
         }
         context.putImageData(frame,0,0);reportHistogram();URL.revokeObjectURL(url);
       };
