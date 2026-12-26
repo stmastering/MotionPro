@@ -122,7 +122,7 @@ pub fn render_preview(
                 let highlight_weight = luminance.powi(2);
                 let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
                     + whites * highlight_weight + blacks * shadow_weight;
-                let adjusted = [
+                let mut adjusted = [
                     (red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint,
                     (green * exposure - 128.0) * contrast + 128.0 + tonal + tint,
                     (blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint,
@@ -450,8 +450,8 @@ pub async fn render_raw_to_display(
             "blacks": adjustments.blacks,
             "temperature": adjustments.temperature,
             "tint": adjustments.tint,
-        "saturation": adjustments.saturation,
-        "vibrance": adjustments.vibrance
+            "saturation": adjustments.saturation,
+            "vibrance": adjustments.vibrance
         });
         rapidraw_engine::motionpro_engine::render_preview_to_display(
             &app_handle,
