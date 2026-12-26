@@ -54,35 +54,76 @@ impl RenderedImage {
 fn clamp_channel(value: f32) -> u8 { value.round().clamp(0.0, 255.0) as u8 }
 
 #[tauri::command]
-pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<tauri::ipc::Response, String> {
+pub fn render_preview(
+    app_handle: tauri::AppHandle,
+    bytes: Vec<u8>,
+    adjustments: Adjustments,
+) -> Result<tauri::ipc::Response, String> {
     let adjustments = adjustments.validate()?;
     if bytes.is_empty() { return Err("The selected image is empty.".into()); }
     let decoded = image::load_from_memory(&bytes)
         .map_err(|error| format!("MotionPro could not decode this image: {error}"))?;
     let source_width = decoded.width();
     let source_height = decoded.height();
-    let mut preview = decoded.thumbnail(2000, 2000).to_rgba8();
-    let exposure = 2.0_f32.powf(adjustments.exposure);
-    let contrast = (259.0 * (adjustments.contrast + 255.0))
-        / (255.0 * (259.0 - adjustments.contrast.clamp(-254.0, 254.0)));
-    let temperature = adjustments.temperature * 0.55;
-    let tint = adjustments.tint * 0.35;
-    let highlights = adjustments.highlights / 100.0;
-    let shadows = adjustments.shadows / 100.0;
-    let whites = adjustments.whites * 0.42;
-    let blacks = adjustments.blacks * 0.42;
-    for pixel in preview.pixels_mut() {
-        let red = pixel[0] as f32; let green = pixel[1] as f32; let blue = pixel[2] as f32;
-        let luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0;
-        let shadow_weight = (1.0 - luminance).powi(2);
-        let highlight_weight = luminance.powi(2);
-        let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
-            + whites * highlight_weight + blacks * shadow_weight;
-        pixel[0] = clamp_channel((red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint);
-        pixel[1] = clamp_channel((green * exposure - 128.0) * contrast + 128.0 + tonal + tint);
-        pixel[2] = clamp_channel((blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint);
-    }
-    let preview_width = preview.width(); let preview_height = preview.height();
+    let preview_source = decoded.thumbnail(2000, 2000);
+    let as_shot = rapidraw_engine::motionpro_engine::raw_as_shot(
+        "motionpro.image",
+        &bytes,
+    );
+    let rapidraw_adjustments = serde_json::json!({
+        "activeTools": { "basic": true, "whiteBalance": true },
+        "exposure": adjustments.exposure,
+        "contrast": adjustments.contrast,
+        "highlights": adjustments.highlights,
+        "shadows": adjustments.shadows,
+        "whites": adjustments.whites,
+        "blacks": adjustments.blacks,
+        "temperature": adjustments.temperature,
+        "tint": adjustments.tint
+    });
+    let preview = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
+        &app_handle,
+        &preview_source,
+        "motionpro.image",
+        &rapidraw_adjustments,
+        false,
+        as_shot,
+    ).map(|image| image.to_rgba8());
+
+    // Keep the existing renderer as a safe fallback when RapidRAW's GPU context
+    // cannot initialize or a device reports a rendering error.
+    let preview = match preview {
+        Ok(image) => image,
+        Err(error) => {
+            log::warn!("RapidRAW GPU preview unavailable; using MotionPro fallback: {error}");
+            let mut image = preview_source.to_rgba8();
+            let exposure = 2.0_f32.powf(adjustments.exposure);
+            let contrast = (259.0 * (adjustments.contrast + 255.0))
+                / (255.0 * (259.0 - adjustments.contrast.clamp(-254.0, 254.0)));
+            let temperature = adjustments.temperature * 0.55;
+            let tint = adjustments.tint * 0.35;
+            let highlights = adjustments.highlights / 100.0;
+            let shadows = adjustments.shadows / 100.0;
+            let whites = adjustments.whites * 0.42;
+            let blacks = adjustments.blacks * 0.42;
+            for pixel in image.pixels_mut() {
+                let red = pixel[0] as f32;
+                let green = pixel[1] as f32;
+                let blue = pixel[2] as f32;
+                let luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0;
+                let shadow_weight = (1.0 - luminance).powi(2);
+                let highlight_weight = luminance.powi(2);
+                let tonal = shadows * shadow_weight * 90.0 + highlights * highlight_weight * 90.0
+                    + whites * highlight_weight + blacks * shadow_weight;
+                pixel[0] = clamp_channel((red * exposure - 128.0) * contrast + 128.0 + tonal + temperature - tint);
+                pixel[1] = clamp_channel((green * exposure - 128.0) * contrast + 128.0 + tonal + tint);
+                pixel[2] = clamp_channel((blue * exposure - 128.0) * contrast + 128.0 + tonal - temperature - tint);
+            }
+            image
+        }
+    };
+    let preview_width = preview.width();
+    let preview_height = preview.height();
     let mut encoded = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(preview).write_to(&mut encoded, ImageFormat::Png)
         .map_err(|error| format!("MotionPro could not encode the preview: {error}"))?;
@@ -91,7 +132,6 @@ pub fn render_preview(bytes: Vec<u8>, adjustments: Adjustments) -> Result<tauri:
         format: "PNG preview", session_id: None,
     }.into_response(encoded.into_inner())
 }
-
 
 /// Multi-image RAW develop cache adapted from RapidRAW's decoded-image cache.
 #[derive(Default)]
