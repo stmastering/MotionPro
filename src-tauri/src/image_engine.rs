@@ -149,13 +149,13 @@ struct RawPreviewCacheState {
 struct CachedRawPreview {
     source_width: u32,
     source_height: u32,
-    pixels: image::Rgb32FImage,
+    pixels: DynamicImage,
     as_shot: rapidraw_engine::motionpro_engine::AsShot,
 }
 
 impl CachedRawPreview {
     fn byte_size(&self) -> usize {
-        self.pixels.as_raw().len() * std::mem::size_of::<f32>()
+        self.pixels.as_bytes().len()
     }
 }
 
@@ -192,7 +192,7 @@ impl RawPreviewCacheState {
 /// Apply Develop settings in linear Rec.2020 and convert to sRGB for preview.
 fn render_working_preview(
     app_handle: &tauri::AppHandle,
-    source: &image::Rgb32FImage,
+    source: &DynamicImage,
     adjustments: Adjustments,
     cache_key: &str,
     as_shot: rapidraw_engine::motionpro_engine::AsShot,
@@ -208,10 +208,9 @@ fn render_working_preview(
         "temperature": adjustments.temperature,
         "tint": adjustments.tint
     });
-    let linear_source = DynamicImage::ImageRgb32F(source.clone());
     if let Ok(rendered) = rapidraw_engine::motionpro_engine::render_preview_with_gpu(
         app_handle,
-        &linear_source,
+        source,
         "motionpro.raw",
         &rapidraw_adjustments,
         true,
@@ -220,9 +219,11 @@ fn render_working_preview(
         return rendered.to_rgba8();
     }
     use crate::render::color_space::{luminance, OutputTransform, TransferCurve};
-    let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source, adjustments, cache_key).ok();
+    let source_rgb = source.as_rgb32f()
+        .ok_or_else(|| "Cached RAW preview is not in the Rec.2020 RGB32F working format.".to_string())?;
+    let gpu_adjusted = crate::gpu_renderer::apply_adjustments(source_rgb, adjustments, cache_key).ok();
     let gpu_used = gpu_adjusted.is_some();
-    let processed = gpu_adjusted.as_ref().unwrap_or(source);
+    let processed = gpu_adjusted.as_ref().unwrap_or(source_rgb);
     let output = OutputTransform::srgb(true);
     let exposure = 2.0_f32.powf(adjustments.exposure.clamp(-10.0, 10.0));
     let contrast = (1.0 + adjustments.contrast / 100.0).clamp(0.05, 4.0);
@@ -306,7 +307,7 @@ pub async fn render_raw_preview(
                 let source_height = developed.height();
                 let bounded = DynamicImage::ImageRgb32F(developed).thumbnail(2000, 2000);
                 // RapidRAW returns scene-linear Rec.2020 RGB32F.
-                let pixels = bounded.to_rgb32f();
+                let pixels = DynamicImage::ImageRgb32F(bounded.to_rgb32f());
 
                 let mut cache = cache_state.lock()
                     .map_err(|_| "The RAW preview cache is unavailable.".to_string())?;
@@ -419,10 +420,9 @@ pub async fn render_raw_to_display(
             "temperature": adjustments.temperature,
             "tint": adjustments.tint
         });
-        let source = DynamicImage::ImageRgb32F(cached.pixels.clone());
         rapidraw_engine::motionpro_engine::render_preview_to_display(
             &app_handle,
-            &source,
+            &cached.pixels,
             "motionpro.raw",
             &rapidraw_adjustments,
             true,
