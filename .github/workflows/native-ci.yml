@@ -9,6 +9,11 @@ on:
     branches: [main, develop]
     paths:
       - "src-tauri/**"
+      - "src/**"
+      - "package.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "index.html"
       - ".gitmodules"
       - "upstream/RapidRAW"
       - ".github/workflows/native-ci.yml"
@@ -25,6 +30,24 @@ permissions:
   contents: read
 
 jobs:
+
+  frontend:
+    name: MotionPro frontend typecheck and build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout MotionPro
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Typecheck and build frontend
+        run: npm run build
   rust:
     if: github.event_name != 'workflow_dispatch'
     name: MotionPro Rust checks and tests
