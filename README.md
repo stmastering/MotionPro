@@ -1,38 +1,58 @@
 # MotionPro
 
-MotionPro is a standalone, Windows-first RAW photo editor with its own React/TypeScript interface and Tauri desktop host. It is not a renamed RapidRAW distribution.
+MotionPro is a Windows-first photo editor prototype built with React, TypeScript, Tauri and the embedded RapidRAW Rust engine.
 
-## Product and engine boundary
+## Architecture
 
-MotionPro owns its application shell, visual language, Library/Develop workflow, editor state and release packaging. RapidRAW is a pinned upstream technology source used selectively for RAW decoding and image-processing capabilities. Its desktop UI is not the MotionPro product.
+- `src/`: MotionPro application UI and editor state.
+- `src-tauri/`: Tauri host, MotionPro IPC commands, RAW preview cache and renderer fallback.
+- `upstream/RapidRAW/`: pinned RapidRAW engine source, maintained in the MotionPro integration fork.
 
-- Original upstream: https://github.com/CyberTimon/RapidRAW
-- Maintained integration fork: https://github.com/stmastering/RapidRAW
-- Pinned source: upstream/RapidRAW at e3b93572f621a9e4bfef1b87fe1d323732370721
-- License obligations: AGPL-3.0; retain upstream notices.
+The RapidRAW submodule is pinned to `c33092abb422a270e12c421573a9949f7a49651c` from `stmastering/RapidRAW`. The original upstream project is [CyberTimon/RapidRAW](https://github.com/CyberTimon/RapidRAW). Upstream-derived code remains subject to AGPL-3.0; retain its notices and comply with the licence.
 
-The MotionPro-owned shell currently includes Library and Develop views, a photo canvas, filmstrip and adjustment controls. This is an early UI prototype: adjustment values are local UI state only, and the RAW engine, catalog persistence, edit history and export are not connected yet. JPEG/PNG files can be previewed in the shell; selecting a RAW file does not yet decode it.
+## Integrated engine capabilities
 
-## Development (Windows)
+MotionPro links `upstream/RapidRAW/src-tauri` as the `RapidRAW` Rust library with the `motionpro-engine` feature. The embedded host uses RapidRAW's application state and GPU initialization APIs.
 
-Prerequisites: Windows 10/11 x64, Git, Node.js >=22.13, Rust stable with the MSVC target, Visual Studio 2022 Build Tools and WebView2.
+Current integrations include:
 
-Run scripts/dev.ps1 from the repository root to launch the MotionPro desktop app.
+- RapidRAW `render_preview_with_gpu` for standard-image and developed RAW previews.
+- RapidRAW `raw_as_shot` and `develop_raw_to_linear_rgb32f` for RAW processing.
+- A MotionPro session LRU cache for decoded linear RAW previews.
+- Camera metadata reading through `rawler`.
+- A binary IPC preview response displayed in the MotionPro canvas, with a fallback renderer when GPU processing is unavailable.
+- Exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation and vibrance controls.
+- JPEG, PNG, WebP, BMP and TIFF raster preview decoding.
 
-Run scripts/build-windows.ps1 from the repository root to build the MotionPro Windows desktop bundle.
+The experimental direct native WGPU display surface is not used for the visible preview until it is verified on supported Windows compositor configurations. GPU processing remains in the RapidRAW preview pipeline; the resulting preview is presented through the WebView canvas.
 
-Both commands operate from the repository root. They do not launch or package upstream/RapidRAW.
+## Current UI status
 
-## Product priorities
+The Library/Develop shell, import flow, image canvas, filmstrip, luminance histogram, adjustment sliders, group reset, zoom and before/after toggle are present.
 
-1. A distinct photo-first Library and Develop experience.
-2. Non-destructive edits, history, presets and a predictable catalog model.
-3. High-fidelity RAW rendering, color management and CPU/GPU consistency.
-4. Fast previews, responsive controls and reliable export.
-5. Optional AI tools only after model and weight licensing is verified.
+This is not yet a complete photo editor. The following features remain to be integrated and tested:
 
-See docs/PRODUCT_SCOPE.md, docs/ARCHITECTURE.md, and docs/DEVELOPMENT.md.
+- Crop, rotate and flip tools.
+- Lens correction.
+- Curves.
+- RGB histogram and waveform scopes.
+- Presets and persistent edit history.
+- Batch export and export settings.
+- A persistent photo catalog, albums and folder management.
+- Full editor panels and interaction/state dependencies from RapidRAW.
+
+RapidRAW contains reusable source modules for several of these capabilities, but their presence upstream does not mean they are already connected to MotionPro. The integration should reuse those modules rather than recreate them.
+
+## Build
+
+Windows release packaging currently produces the MSI bundle only:
+
+```powershell
+./scripts/build-windows.ps1
+```
+
+See `docs/DEVELOPMENT.md` for prerequisites and development workflow.
 
 ## License
 
-MotionPro is distributed under AGPL-3.0-or-later due to upstream-derived components. Third-party dependencies, datasets and model weights may have separate terms; see THIRD_PARTY_NOTICES.md.
+MotionPro includes and links AGPL-3.0-or-later RapidRAW-derived components. Review `THIRD_PARTY_NOTICES.md` and each dependency's licence before redistribution.
