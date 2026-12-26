@@ -6,7 +6,7 @@ export type DevelopAdjustments = {
   whites:number; blacks:number; temperature:number; tint:number;
   saturation:number; vibrance:number;
 };
-type Props = { file:File; alt:string; adjustments:DevelopAdjustments; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
+type Props = { file:File; alt:string; adjustments:DevelopAdjustments; zoom:number; onHistogram:(bins:number[])=>void; onError:(message:string|null)=>void };
 type RenderedImage = { sourceWidth:number; sourceHeight:number; previewWidth:number; previewHeight:number; format:string; sessionId?:string|null };
 const decodePreviewResponse=(payload:ArrayBuffer)=>{
   if(payload.byteLength<4)throw new Error("The image engine returned an incomplete preview.");
@@ -41,7 +41,7 @@ const hideNativeDisplay=()=>{
   }}).catch(()=>false);
 };
 
-export default function RenderedPreview({file,alt,adjustments,onHistogram,onError}:Props) {
+export default function RenderedPreview({file,alt,adjustments,zoom,onHistogram,onError}:Props) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const rawSessionRef=useRef<{file:File;id:string}|null>(null);
   const sourceBytesRef=useRef<{file:File;bytes:number[]}|null>(null);
@@ -173,5 +173,5 @@ export default function RenderedPreview({file,alt,adjustments,onHistogram,onErro
     });
     return()=>{cancelled=true;};
   },[file,adjustments,onHistogram,onError]);
-  return <canvas ref={canvasRef} role="img" aria-label={alt} className="rendered-preview"/>;
+  return <canvas ref={canvasRef} role="img" aria-label={alt} className="rendered-preview" style={{transform:`scale(${zoom})`}}/>;
 }
