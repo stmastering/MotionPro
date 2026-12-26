@@ -31,6 +31,7 @@ export default function Slider({
   const [editing, setEditing] = useState(false);
   const [inputValue, setInputValue] = useState(String(value));
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelBlurCommitRef = useRef(false);
   const decimalPlaces = Math.max(0, (String(step).split(".")[1] ?? "").length);
   const clamp = (next: number) => {
     const snapped = Math.round((next - min) / step) * step + min;
@@ -94,15 +95,23 @@ export default function Slider({
               const next = event.target.value;
               if (/^[0-9.,+-]*$/.test(next)) setInputValue(next);
             }}
-            onBlur={commit}
+            onBlur={() => {
+              if (cancelBlurCommitRef.current) {
+                cancelBlurCommitRef.current = false;
+                return;
+              }
+              commit();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
                 commit();
               } else if (event.key === "Escape") {
                 event.preventDefault();
+                cancelBlurCommitRef.current = true;
                 setInputValue(String(value));
                 setEditing(false);
+                event.currentTarget.blur();
               } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                 event.preventDefault();
                 const current = Number(inputValue.replace(",", "."));
